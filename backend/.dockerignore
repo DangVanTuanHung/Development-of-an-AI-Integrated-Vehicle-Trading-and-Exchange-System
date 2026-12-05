@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+target
+logs
+data
+data-backup
+images
+*.log
+*.pem

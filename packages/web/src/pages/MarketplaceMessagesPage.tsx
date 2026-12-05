@@ -1,5 +1,5 @@
 import { useAuth } from "@ebike/shared-code/hooks";
-import { FileText, ImagePlus, MapPin, MessageCircle, Search, Send, X, ZoomIn } from "lucide-react";
+import { FileText, ImagePlus, MapPin, MessageCircle, Phone, Search, Send, X, ZoomIn } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import {
@@ -32,6 +32,7 @@ const MarketplaceMessagesPage = () => {
   const messagesListRef = useRef<HTMLDivElement | null>(null);
   const allowAutoScrollRef = useRef(true);
   const activeConversation = conversations.find((item) => item.publicId === selected);
+  const contactPhone = activeConversation?.otherPhone?.trim();
   const filteredConversations = useMemo(() => conversations.filter((item) => {
     const matches = `${item.otherName} ${item.listingTitle}`.toLowerCase().includes(query.toLowerCase());
     return matches && (!unreadOnly || item.unreadCount > 0);
@@ -239,7 +240,10 @@ const MarketplaceMessagesPage = () => {
                 <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-violet-100 font-bold text-violet-700">
                   {activeConversation.otherAvatarUrl ? <img src={resolveMarketplaceMediaUrl(activeConversation.otherAvatarUrl)} alt="" className="h-full w-full object-cover" /> : activeConversation.otherName.charAt(0)}
                 </div>
-                <div className="min-w-0 flex-1"><p className="font-extrabold">{activeConversation.otherName}</p><p className="truncate text-xs text-slate-500">{activeConversation.listingTitle}</p></div>
+                <div className="min-w-0 flex-1"><p className="font-extrabold">{activeConversation.otherName}</p><p className="truncate text-xs text-slate-500">{activeConversation.listingTitle}</p>
+                  {contactPhone ? <a href={`tel:${contactPhone.replace(/[^\d+]/g, "")}`} className="mt-1 inline-flex items-center gap-1.5 text-sm font-bold text-violet-700 hover:underline"><Phone size={14} />{contactPhone}</a>
+                    : <p className="mt-1 text-xs text-slate-400">Đối phương chưa cập nhật số điện thoại</p>}
+                </div>
                 <Link to={`/listing/${activeConversation.listingPublicId}`} className="hidden items-center gap-3 rounded-xl bg-violet-50 p-2 pr-4 sm:flex">
                   {activeConversation.listingImageUrl ? <img src={resolveMarketplaceMediaUrl(activeConversation.listingImageUrl)} alt="" className="h-10 w-12 rounded-lg object-cover" /> : null}
                   <span><b className="block max-w-48 truncate text-xs">{activeConversation.listingTitle}</b>{activeConversation.listingPrice ? <span className="text-xs font-bold text-violet-700">{formatMarketplacePrice(activeConversation.listingPrice)}</span> : null}</span>

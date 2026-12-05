@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 public record CreateListingRequest(
     @NotNull Long categoryId,
     Long brandId,
+    Long modelId,
     @NotBlank @Size(max = 220) String title,
     @NotBlank @Size(max = 10000) String description,
     @NotBlank String listingType,

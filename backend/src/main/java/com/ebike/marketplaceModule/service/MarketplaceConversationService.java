@@ -5,13 +5,9 @@ import com.ebike.authModule.repository.UserRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -23,15 +19,15 @@ import org.springframework.web.server.ResponseStatusException;
 public class MarketplaceConversationService {
     private final JdbcTemplate jdbc;
     private final UserRepository users;
-    private final Path storageRoot;
+    private final MarketplaceMediaStorage storage;
     private final ObjectMapper objectMapper;
     private final Map<String, Long> typingUsers = new ConcurrentHashMap<>();
 
     public MarketplaceConversationService(JdbcTemplate jdbc, UserRepository users,
-            @Value("${app.marketplace.storage.root}") String storageRoot, ObjectMapper objectMapper) {
+            MarketplaceMediaStorage storage, ObjectMapper objectMapper) {
         this.jdbc = jdbc;
         this.users = users;
-        this.storageRoot = Path.of(storageRoot).toAbsolutePath().normalize();
+        this.storage = storage;
         this.objectMapper = objectMapper;
     }
 
@@ -88,7 +84,8 @@ public class MarketplaceConversationService {
         return jdbc.queryForList("""
             select c.public_id as "publicId", l.public_id as "listingPublicId", l.title as "listingTitle",
                    coalesce(nullif(trim(other_user.first_name || ' ' || other_user.last_name), ''), other_user.username) as "otherName",
-                   other_user.avatar_url as "otherAvatarUrl", vi.public_url as "listingImageUrl", l.price as "listingPrice",
+                   other_user.avatar_url as "otherAvatarUrl", other_user.phone_number as "otherPhone",
+                   vi.public_url as "listingImageUrl", l.price as "listingPrice",
                    c.last_message_at as "lastMessageAt",
                    (select m.content from marketplace.messages m where m.conversation_id=c.id and m.deleted_at is null order by m.created_at desc limit 1) as "lastMessage",
                    (select count(*) from marketplace.messages m
@@ -153,9 +150,7 @@ public class MarketplaceConversationService {
             ? file.getOriginalFilename().substring(file.getOriginalFilename().lastIndexOf('.')).replaceAll("[^a-zA-Z0-9.]", "") : "";
         try {
             String name = "chat-" + UUID.randomUUID() + extension;
-            Files.createDirectories(storageRoot);
-            Files.write(storageRoot.resolve(name), file.getBytes(), StandardOpenOption.CREATE_NEW);
-            String url = "/api/v1/media/marketplace/" + name;
+            String url = storage.save(name, file.getBytes(), mime);
             String metadata = objectMapper.writeValueAsString(Map.of("fileName", file.getOriginalFilename() == null ? "Tệp đính kèm" : file.getOriginalFilename(), "mimeType", mime, "size", file.getSize()));
             Long id = jdbc.queryForObject("insert into marketplace.messages(public_id,conversation_id,sender_id,message_type,content,attachment_key,metadata) values (?,?,?, ?,NULL,?,?::jsonb) returning id",
                 Long.class, UUID.randomUUID(), conversationId, sender.getId(), type, url, metadata);

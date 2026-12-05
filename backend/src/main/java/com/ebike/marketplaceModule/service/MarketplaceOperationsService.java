@@ -74,10 +74,16 @@ public class MarketplaceOperationsService {
     public List<Map<String,Object>> reports() {
         return jdbc.queryForList("""
             select r.id, l.public_id as "listingPublicId",l.title as "listingTitle",l.status as "listingStatus",
-            u.username as reporter,r.reporter_id as "reporterId",r.reason,r.status,r.resolution,r.resolution_note as "resolutionNote",
+            l.seller_id as "sellerId", seller.username as "seller", u.username as reporter,
+            r.reporter_id as "reporterId",r.reason_code as "reasonCode",r.reason as details,
+            r.evidence_url as "evidenceUrl",r.status,r.resolution,r.resolution_note as "resolutionNote",
             r.created_at as "createdAt", r.resolved_at as "resolvedAt", reviewer.username as "resolvedBy"
+            ,(select i.public_url from marketplace.vehicle_images i where i.listing_id=l.id
+              order by i.primary_image desc,i.sort_order limit 1) as "imageUrl"
             from marketplace.listing_reports r join marketplace.vehicle_listings l on l.id=r.listing_id
-            join ebike_auth.users u on u.id=r.reporter_id left join ebike_auth.users reviewer on reviewer.id=r.resolved_by
+            join ebike_auth.users u on u.id=r.reporter_id
+            join ebike_auth.users seller on seller.id=l.seller_id
+            left join ebike_auth.users reviewer on reviewer.id=r.resolved_by
             order by case when r.status='OPEN' then 0 else 1 end,r.created_at desc
             """);
     }
@@ -87,21 +93,60 @@ public class MarketplaceOperationsService {
         Map<String,Object> report=one("select * from marketplace.listing_reports where id=? for update",id);
         if (!"OPEN".equals(report.get("status"))) throw new ResponseStatusException(HttpStatus.CONFLICT,"Báo cáo đã được xử lý");
         if (actor==number(report.get("reporter_id"))) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Không tự xử lý báo cáo của mình");
-        Map<String,Object> listing=one("select public_id,seller_id from marketplace.vehicle_listings where id=?", report.get("listing_id"));
+        Map<String,Object> listing=one("select public_id,seller_id,title,status from marketplace.vehicle_listings where id=?", report.get("listing_id"));
         if (actor==number(listing.get("seller_id"))) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Không tự xử lý báo cáo về tin của mình");
         String action=body.getOrDefault("action","");
         String note=body.get("note");
         requireNote(note);
-        if (!Set.of("DISMISS","HIDE").contains(action)) throw bad("Chọn bỏ qua hoặc ẩn tin vi phạm");
-        if ("HIDE".equals(action)) moderate(username,(UUID)listing.get("public_id"),Map.of("action","HIDE","reason","SUSPICIOUS_CONTENT","note",note));
-        String status="DISMISS".equals(action)?"DISMISSED":"RESOLVED";
-        jdbc.update("update marketplace.listing_reports set status=?,resolution=?,resolution_note=?,resolved_by=?,resolved_at=now() where id=?",status,action,note,actor,id);
+        note=note.trim();
+        if (!Set.of("DISMISS","HIDE","ACKNOWLEDGE").contains(action)) throw bad("Chọn bỏ qua, ghi nhận hoặc ẩn tin vi phạm");
+        if ("HIDE".equals(action) && !"PUBLISHED".equals(listing.get("status")))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Tin không còn hiển thị. Hãy chọn ghi nhận hoặc bỏ qua báo cáo.");
+        if ("ACKNOWLEDGE".equals(action) && "PUBLISHED".equals(listing.get("status")))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Tin đang hiển thị. Hãy ẩn tin vi phạm hoặc bỏ qua báo cáo kèm lý do.");
+        List<Map<String,Object>> affected;
+        if ("HIDE".equals(action)) {
+            String reasonCode = String.valueOf(report.get("reason_code"));
+            String moderationReason = switch (reasonCode) {
+                case "DUPLICATE_LISTING" -> "DUPLICATE_LISTING";
+                case "WRONG_INFORMATION" -> "MISSING_INFORMATION";
+                default -> "SUSPICIOUS_CONTENT";
+            };
+            moderate(username,(UUID)listing.get("public_id"),Map.of("action","HIDE","reason",moderationReason,"note",note));
+            affected=jdbc.queryForList("select id,reporter_id from marketplace.listing_reports where listing_id=? and status='OPEN' and reporter_id<>? for update",report.get("listing_id"),actor);
+            jdbc.update("""
+                update marketplace.listing_reports set status='RESOLVED',resolution='HIDE',resolution_note=?,resolved_by=?,resolved_at=now()
+                where listing_id=? and status='OPEN' and reporter_id<>?
+                """,note,actor,report.get("listing_id"),actor);
+            notice(number(listing.get("seller_id")),"Tin đăng đã bị ẩn",
+                "Tin \""+listing.get("title")+"\" đã bị ẩn sau khi xử lý báo cáo.","/my-listings");
+        } else {
+            affected=List.of(report);
+            jdbc.update("update marketplace.listing_reports set status=?,resolution=?,resolution_note=?,resolved_by=?,resolved_at=now() where id=?",
+                "DISMISS".equals(action)?"DISMISSED":"RESOLVED",action,note,actor,id);
+        }
+        for (Map<String,Object> item : affected) {
+            String message = switch (action) {
+                case "HIDE" -> "Tin \""+listing.get("title")+"\" đã được ẩn sau khi xem xét báo cáo.";
+                case "ACKNOWLEDGE" -> "Báo cáo về tin \""+listing.get("title")+"\" đã được ghi nhận và xử lý.";
+                default -> "Báo cáo về tin \""+listing.get("title")+"\" đã được xem xét và bỏ qua.";
+            };
+            notice(number(item.get("reporter_id")),"Kết quả báo cáo tin đăng",message,"/my-reports");
+        }
         log(username,"REPORT_"+action,id+" | "+note);
-        return Map.of("status",status);
+        return Map.of("status","DISMISS".equals(action)?"DISMISSED":"RESOLVED","processedCount",affected.size());
+    }
+
+    private void notice(long userId,String title,String message,String target) {
+        jdbc.update("""
+            insert into ebike_user.notifications(user_id,type,title,message,target_url,created_at)
+            values (?,'REPORT',?,?,?,now() at time zone 'Asia/Ho_Chi_Minh')
+            """,userId,title,message,target);
     }
     public List<Map<String,Object>> transactions() {
         return jdbc.queryForList("""
-            select t.public_id as "publicId",t.transaction_number as "transactionNumber",l.title as "listingTitle",
+            select t.public_id as "publicId",t.transaction_number as "transactionNumber",l.title as "listingTitle",l.public_id as "listingPublicId",
+            (select i.public_url from marketplace.vehicle_images i where i.listing_id=l.id order by i.primary_image desc,i.sort_order limit 1) as "imageUrl",
             t.buyer_id as "buyerId", t.seller_id as "sellerId", b.username as buyer,s.username as seller,
             t.agreed_price as "agreedPrice",t.deposit_amount as "depositAmount",t.status,t.created_at as "createdAt",
             (select jsonb_agg(jsonb_build_object('actor',u.username,'status',e.to_status,'note',e.note,'createdAt',e.created_at) order by e.created_at desc)

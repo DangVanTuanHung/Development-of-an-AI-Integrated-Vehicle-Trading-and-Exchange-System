@@ -1,3 +1,5 @@
+import { navigationRefresher } from "../../../../shared-code/src/utils/navigationCounts";
+import { useAuth } from "@ebike/shared-code/hooks";
 import { Bell } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -15,10 +17,11 @@ const getNotificationTone = (type: string) => {
   if (type === "PAYMENT_FAILED") {
     return "bg-rose-50 text-rose-700";
   }
+  if (type === "REPORT") return "bg-violet-50 text-violet-700";
   return "bg-blue-50 text-blue-700";
 };
 
-const notificationTypeLabel = (type: string) => (type === "ORDER_STATUS" ? "Đơn hàng" : "Thanh toán");
+const notificationTypeLabel = (type: string) => type === "EXCHANGE" ? "Trao đổi xe" : type === "APPOINTMENT" ? "Lịch xem xe" : type === "REPORT" ? "Báo cáo tin đăng" : type === "ORDER_STATUS" ? "Đơn hàng" : "Thanh toán";
 
 const replaceText = (value: string, search: string, replacement: string) => value.split(search).join(replacement);
 
@@ -46,6 +49,8 @@ const normalizeNotificationText = (value: string) =>
 
 const NotificationBell = ({ enabled }: NotificationBellProps) => {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const refreshRef = useRef<() => void>(() => {});
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
@@ -54,50 +59,38 @@ const NotificationBell = ({ enabled }: NotificationBellProps) => {
 
   const latestNotifications = useMemo(() => notifications.slice(0, 5), [notifications]);
 
-  const loadNotifications = async () => {
-    if (!enabled) {
-      setNotifications([]);
-      setUnreadCount(0);
-      return;
-    }
+  const loadNotifications = () => refreshRef.current();
+
+  useEffect(() => {
+    setNotifications([]);
+    setUnreadCount(0);
+    setOpen(false);
+    if (!enabled) return;
     setLoading(true);
-    try {
-      const [items, count] = await Promise.all([
-        notificationAPI.list(),
-        notificationAPI.unreadCount()
-      ]);
+    const sync = navigationRefresher(notificationAPI.list, items => {
       setNotifications(items);
-      setUnreadCount(count.unreadCount);
-    } catch {
-      setNotifications([]);
-      setUnreadCount(0);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void loadNotifications();
-  }, [enabled]);
-
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-    const intervalId = window.setInterval(() => {
-      void notificationAPI.unreadCount()
-        .then((response) => setUnreadCount(response.unreadCount))
-        .catch(() => undefined);
-    }, 30000);
-    const handleFocus = () => {
-      void loadNotifications();
+      setUnreadCount(items.filter(item => !item.read).length);
+    });
+    const refresh = () => {
+      if (!document.hidden) void sync.refresh(true).finally(() => setLoading(false));
     };
-    window.addEventListener("focus", handleFocus);
+    refreshRef.current = refresh;
+    refresh();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void sync.refresh().finally(() => setLoading(false));
+    }, 3000);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("navigation-counts-updated", refresh);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
-      window.clearInterval(intervalId);
-      window.removeEventListener("focus", handleFocus);
+      sync.dispose();
+      refreshRef.current = () => {};
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("navigation-counts-updated", refresh);
+      document.removeEventListener("visibilitychange", refresh);
     };
-  }, [enabled]);
+  }, [enabled, user?.id]);
 
   useEffect(() => {
     if (!open) {
@@ -123,16 +116,17 @@ const NotificationBell = ({ enabled }: NotificationBellProps) => {
     if (!notification.read) {
       try {
         await notificationAPI.markAsRead(notification.id);
-        setUnreadCount((current) => Math.max(0, current - 1));
+        loadNotifications();
         setNotifications((current) =>
           current.map((item) => (item.id === notification.id ? { ...item, read: true, readAt: new Date().toISOString() } : item))
         );
+        window.dispatchEvent(new Event("viewing-notifications-updated"));
       } catch {
         // Navigation should still work if marking the item read fails.
       }
     }
     setOpen(false);
-    navigate(notification.targetUrl || "/customer/notifications");
+    navigate(notification.targetUrl || "/notifications");
   };
 
   const handleMarkAll = async () => {
@@ -140,6 +134,7 @@ const NotificationBell = ({ enabled }: NotificationBellProps) => {
       await notificationAPI.markAllAsRead();
       setUnreadCount(0);
       setNotifications((current) => current.map((item) => ({ ...item, read: true, readAt: item.readAt ?? new Date().toISOString() })));
+      window.dispatchEvent(new Event("viewing-notifications-updated"));
     } catch {
       await loadNotifications();
     }
@@ -202,7 +197,7 @@ const NotificationBell = ({ enabled }: NotificationBellProps) => {
             type="button"
             onClick={() => {
               setOpen(false);
-              navigate("/customer/notifications");
+              navigate("/notifications");
             }}
             className="w-full bg-surface-container-low px-4 py-3 text-sm font-semibold text-primary hover:bg-black/5"
           >

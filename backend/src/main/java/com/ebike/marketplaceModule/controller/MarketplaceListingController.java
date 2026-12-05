@@ -2,6 +2,8 @@ package com.ebike.marketplaceModule.controller;
 
 import com.ebike.marketplaceModule.dto.CreateListingRequest;
 import com.ebike.marketplaceModule.dto.ListingResponse;
+import com.ebike.marketplaceModule.dto.ListingReportRequest;
+import com.ebike.marketplaceModule.dto.SellerSummaryResponse;
 import com.ebike.marketplaceModule.service.MarketplaceListingService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -26,8 +28,14 @@ public class MarketplaceListingController {
     public MarketplaceListingController(MarketplaceListingService service) { this.service = service; }
 
     @GetMapping("/categories") public List<Map<String, Object>> categories() { return service.categories(); }
+    @GetMapping("/brands") public List<Map<String, Object>> brands() { return service.brands(); }
+    @GetMapping("/models") public List<Map<String, Object>> models() { return service.models(); }
     @GetMapping("/listings") public List<ListingResponse> listings() { return service.publicListings(); }
     @GetMapping("/listings/{publicId}") public ListingResponse detail(@PathVariable UUID publicId, Authentication auth) { return service.visibleDetail(publicId, auth); }
+    @GetMapping("/listings/{publicId}/seller-summary")
+    public SellerSummaryResponse sellerSummary(@PathVariable UUID publicId, Authentication auth) {
+        return service.sellerSummary(publicId, auth);
+    }
     @GetMapping("/seller/listings") public List<ListingResponse> own(Authentication auth) { return service.ownListings(auth.getName()); }
     @PostMapping("/listings") @ResponseStatus(HttpStatus.CREATED)
     public ListingResponse create(Authentication auth, @Valid @RequestBody CreateListingRequest request) { return service.create(auth.getName(), request); }
@@ -67,7 +75,12 @@ public class MarketplaceListingController {
     }
 
     @PostMapping("/listings/{publicId}/report")
-    public Map<String, Object> report(Authentication auth, @PathVariable UUID publicId, @RequestBody Map<String, String> body) {
+    public Map<String, Object> report(Authentication auth, @PathVariable UUID publicId, @Valid @RequestBody ListingReportRequest body) {
         return service.report(auth.getName(), publicId, body);
+    }
+
+    @GetMapping("/reports/mine")
+    public List<Map<String, Object>> myReports(Authentication auth) {
+        return service.myReports(auth.getName());
     }
 }

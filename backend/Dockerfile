@@ -1,7 +1,8 @@
 # =====================================================
 # Build Stage - Compile Java Application with Modules
 # =====================================================
-FROM maven:3.9-eclipse-temurin-17 AS builder
+ARG BASE_IMAGE_REGISTRY=docker.io/library
+FROM ${BASE_IMAGE_REGISTRY}/maven:3.9-eclipse-temurin-17 AS builder
 
 WORKDIR /app
 
@@ -21,7 +22,7 @@ RUN test -f target/classes/com/ebike/adminModule/controller/AdminController.clas
 # =====================================================
 # Runtime Stage - Run Application
 # =====================================================
-FROM eclipse-temurin:17-jre-alpine
+FROM ${BASE_IMAGE_REGISTRY}/eclipse-temurin:17-jre-alpine
 
 WORKDIR /app
 
@@ -32,6 +33,7 @@ RUN apk add --no-cache \
     git \
     python3 \
     py3-pip \
+    font-dejavu \
     && rm -rf /var/cache/apk/*
 
 # Create directories for volumes

@@ -9,7 +9,7 @@ export const useAuth = () => {
   return {
     ...auth,
     initializeSession: () => dispatch(bootstrapSessionThunk()),
-    login: (payload: LoginRequest) => dispatch(loginThunk(payload)),
+    login: (payload: LoginRequest & { rememberMe?: boolean }) => dispatch(loginThunk(payload)),
     logout: () => dispatch(logoutThunk())
   };
 };

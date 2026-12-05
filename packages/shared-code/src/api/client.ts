@@ -1,10 +1,13 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
+import { isBrowserTab, readAuthToken } from "./tabSession";
 import { API_BASE_URL } from "../config/api.config";
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 30000,
-  withCredentials: true
+  // Browser requests never read or overwrite the cookie shared by other tabs.
+  ...(isBrowserTab() ? { adapter: "fetch", fetchOptions: { credentials: "omit" } } : {}),
+  withCredentials: false
 });
 
 type ApiErrorBody = {
@@ -135,8 +138,8 @@ apiClient.interceptors.request.use(
   (config) => {
     enforceClientRateLimit(config);
 
-    if (getAuthToken) {
-      const token = getAuthToken();
+    {
+      const token = getAuthToken?.() || readAuthToken();
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
       }
@@ -148,7 +151,15 @@ apiClient.interceptors.request.use(
 
 // Response interceptor: Handle errors
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const method = (response.config.method || "GET").toUpperCase();
+    const path = normalizeRequestPath(response.config.url);
+    if (typeof window !== "undefined" && ((method !== "GET" && !path.endsWith("/typing"))
+      || (method === "GET" && /\/conversations\/[^/]+\/messages$/.test(path)))) {
+      window.dispatchEvent(new Event("navigation-counts-updated"));
+    }
+    return response;
+  },
   async (error: unknown) => {
     if (!axios.isAxiosError<ApiErrorBody>(error)) {
       return Promise.reject(error);

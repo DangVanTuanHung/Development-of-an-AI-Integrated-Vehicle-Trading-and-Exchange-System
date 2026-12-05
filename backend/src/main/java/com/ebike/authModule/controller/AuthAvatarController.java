@@ -2,13 +2,10 @@ package com.ebike.authModule.controller;
 
 import com.ebike.authModule.entity.User;
 import com.ebike.authModule.repository.UserRepository;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
+import com.ebike.marketplaceModule.service.MarketplaceMediaStorage;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,11 +20,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/auth/profile")
 public class AuthAvatarController {
     private final UserRepository users;
-    private final Path storageRoot;
+    private final MarketplaceMediaStorage storage;
 
-    public AuthAvatarController(UserRepository users, @Value("${app.marketplace.storage.root}") String storageRoot) {
+    public AuthAvatarController(UserRepository users, MarketplaceMediaStorage storage) {
         this.users = users;
-        this.storageRoot = Path.of(storageRoot).toAbsolutePath().normalize();
+        this.storage = storage;
     }
 
     @PostMapping(value = "/avatar", consumes = "multipart/form-data")
@@ -44,9 +41,7 @@ public class AuthAvatarController {
         };
         try {
             String name = "avatar-" + UUID.randomUUID() + extension;
-            Files.createDirectories(storageRoot);
-            Files.write(storageRoot.resolve(name), file.getBytes(), StandardOpenOption.CREATE_NEW);
-            String url = "/api/v1/media/marketplace/" + name;
+            String url = storage.save(name, file.getBytes(), mime);
             User user = users.findByUsername(auth.getName()).orElseThrow();
             user.setAvatarUrl(url);
             users.save(user);

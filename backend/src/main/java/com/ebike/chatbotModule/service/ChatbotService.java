@@ -44,6 +44,8 @@ public class ChatbotService {
     private static final Pattern DAILY_DISTANCE_PATTERN = Pattern.compile("(\\d{1,3}(?:[.,]\\d+)?)\\s*km");
     private static final Pattern BUDGET_MILLION_PATTERN = Pattern.compile("(\\d{1,3}(?:[.,]\\d+)?)\\s*(?:trieu|tr)\\b");
 
+    private final MarketplaceChatAdvisor marketplaceAdvisor;
+    private final ChatbotConversationService conversationService;
     private final ProductRepository productRepository;
     private final ShowroomRepository showroomRepository;
     private final GeminiChatClient geminiChatClient;
@@ -56,8 +58,12 @@ public class ChatbotService {
         ProductRepository productRepository,
         ShowroomRepository showroomRepository,
         GeminiChatClient geminiChatClient,
-        PdfKnowledgeBaseService pdfKnowledgeBaseService
+        PdfKnowledgeBaseService pdfKnowledgeBaseService,
+        MarketplaceChatAdvisor marketplaceAdvisor,
+        ChatbotConversationService conversationService
     ) {
+        this.marketplaceAdvisor = marketplaceAdvisor;
+        this.conversationService = conversationService;
         this.productRepository = productRepository;
         this.showroomRepository = showroomRepository;
         this.geminiChatClient = geminiChatClient;
@@ -66,48 +72,60 @@ public class ChatbotService {
     }
 
     public ChatbotResponse ask(ChatbotAskRequest request) {
-        ChatbotAnalysis analysis = analyze(request);
-        if (!analysis.inScope()) {
-            return new ChatbotResponse(
-                "Mình là trợ lý chuyên tư vấn xe điện MOTIONX nên không thể trả lời chủ đề này. Mình có thể giúp bạn chọn xe theo ngân sách, quãng đường, nhu cầu sạc; hoặc giải đáp về pin, bảo hành, showroom, đặt hàng và thanh toán.",
-                "out_of_scope",
-                List.of()
-            );
-        }
-        ChatbotResponse salesConversationResponse = buildSalesConversationResponse(analysis);
-        if (salesConversationResponse != null) {
-            return salesConversationResponse;
-        }
-        if (shouldPreferRuleBasedFallback(analysis.ruleBasedResponse())) {
-            return analysis.ruleBasedResponse();
-        }
-        String aiAnswer = sanitizeAiAnswer(geminiChatClient.generateAnswer(buildSystemInstruction(), buildAiPrompt(analysis)));
-        if (isUsableAiAnswer(aiAnswer)) {
-            return new ChatbotResponse(aiAnswer, "ai_rag_light", analysis.recommendations());
-        }
+        validateRequest(request);
+        ChatbotResponse response = routeConversation(request, true);
+        conversationService.remember(request, response);
+        return response;
+    }
 
-        if (analysis.pdfKnowledgeContext().hasSnippets()) {
-            return buildPdfFallbackResponse(analysis);
+    private void validateRequest(ChatbotAskRequest request) {
+        String message = request == null ? null : request.effectiveMessage();
+        if (message == null || message.isBlank() || message.trim().length() > MAX_MESSAGE_LENGTH
+            || message.chars().anyMatch(c -> Character.isISOControl(c) && !Character.isWhitespace(c))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Câu hỏi phải có từ 1 đến 1200 ký tự hợp lệ");
         }
+        if (request.chatId() != null && request.chatId().length() > 128
+            || request.page() != null && request.page().length() > 255
+            || request.currentVehicleId() != null && request.currentVehicleId().length() > 128) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thông tin cuộc trò chuyện không hợp lệ");
+        }
+    }
 
-        return analysis.ruleBasedResponse();
+    private ChatbotResponse routeConversation(ChatbotAskRequest request, boolean allowAi) {
+        ChatbotResponse known = conversationService.knownAnswer(request);
+        if (known != null) return known;
+        if (conversationService.isGeneralKnowledgeQuestion(request)) {
+            return conversationService.generalAnswer(request, allowAi, pdfKnowledgeBaseService.findRelevantContext(request.effectiveMessage()));
+        }
+        try {
+            ChatbotResponse listingResponse = marketplaceAdvisor.answer(request);
+            if (listingResponse != null) {
+                if ("marketplace_recommendation".equals(listingResponse.matchedIntent())
+                    || "marketplace_alternatives".equals(listingResponse.matchedIntent())
+                    || "marketplace_detail".equals(listingResponse.matchedIntent())) {
+                    return conversationService.groundedAnswer(request, listingResponse, allowAi, pdfKnowledgeBaseService.findRelevantContext(request.effectiveMessage() + " " + listingResponse.recommendations().stream().map(ChatbotRecommendationDto::name).collect(java.util.stream.Collectors.joining(" "))));
+                }
+                return listingResponse;
+            }
+        } catch (org.springframework.dao.DataAccessException exception) {
+            return new ChatbotResponse("Mình chưa truy cập được dữ liệu tin đăng lúc này nên chưa thể xác nhận giá hoặc tình trạng xe. Bạn thử tải lại tin sau ít phút nhé.", "listing_data_unavailable", List.of());
+        }
+        return conversationService.generalAnswer(request, allowAi, pdfKnowledgeBaseService.findRelevantContext(request.effectiveMessage()));
     }
 
     public ChatbotDebugResponse debug(ChatbotAskRequest request) {
-        ChatbotAnalysis analysis = analyze(request);
+        validateRequest(request);
+        ChatbotResponse response = routeConversation(request, false);
         return new ChatbotDebugResponse(
-            analysis.userMessage(),
-            analysis.normalizedMessage(),
-            analysis.faqMatch() == null ? null : analysis.faqMatch().question(),
-            analysis.faqMatch() == null ? null : analysis.faqMatch().category(),
-            analysis.ruleBasedResponse().matchedIntent(),
+            request.effectiveMessage(),
+            ChatText.normalize(request.effectiveMessage()),
+            null,
+            response.matchedIntent().startsWith("help_") ? "marketplace-help" : null,
+            response.matchedIntent(),
             geminiChatClient.isConfigured(),
-            analysis.showroomContext(),
-            analysis.orderPaymentContext(),
-            analysis.pdfKnowledgeContext().combinedContext(),
-            analysis.pdfKnowledgeContext().sourceLabels(),
-            analysis.ruleBasedResponse().answer(),
-            analysis.recommendations()
+            "", "", "", List.of(),
+            response.answer(),
+            response.recommendations()
         );
     }
 

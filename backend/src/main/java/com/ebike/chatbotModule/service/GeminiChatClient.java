@@ -26,6 +26,8 @@ public class GeminiChatClient {
     private final GeminiChatProperties properties;
     private final RestTemplate restTemplate;
     private final RestTemplate visionRestTemplate;
+    private final RestTemplate conversationRestTemplate;
+    private final RestTemplate comparisonRestTemplate;
 
     public GeminiChatClient(GeminiChatProperties properties, RestTemplateBuilder restTemplateBuilder) {
         this.properties = properties;
@@ -35,7 +37,15 @@ public class GeminiChatClient {
             .build();
         this.visionRestTemplate = restTemplateBuilder
             .setConnectTimeout(Duration.ofMillis(properties.getConnectTimeoutMs()))
-            .setReadTimeout(Duration.ofMillis(properties.getVisionReadTimeoutMs()))
+            .setReadTimeout(Duration.ofMillis(Math.min(properties.getVisionReadTimeoutMs(), 25_000)))
+            .build();
+        this.conversationRestTemplate = restTemplateBuilder
+            .setConnectTimeout(Duration.ofMillis(properties.getConnectTimeoutMs()))
+            .setReadTimeout(Duration.ofSeconds(12))
+            .build();
+        this.comparisonRestTemplate = restTemplateBuilder
+            .setConnectTimeout(Duration.ofMillis(properties.getConnectTimeoutMs()))
+            .setReadTimeout(Duration.ofSeconds(15))
             .build();
     }
 
@@ -52,14 +62,36 @@ public class GeminiChatClient {
         return generateText(systemInstruction, prompt, true);
     }
 
+    public String generateSchedulingJson(String systemInstruction, String prompt) {
+        return generateComparisonJson(systemInstruction, prompt);
+    }
+
+    public String generateComparisonJson(String systemInstruction, String prompt) {
+        return generateText(systemInstruction, prompt, true, false, true);
+    }
+
+    public String generateConversationAnswer(String systemInstruction, String prompt) {
+        return generateText(systemInstruction, prompt, false, true);
+    }
+
     @SuppressWarnings("unchecked")
     private String generateText(String systemInstruction, String prompt, boolean json) {
+        return generateText(systemInstruction, prompt, json, false);
+    }
+
+    @SuppressWarnings("unchecked")
+    private String generateText(String systemInstruction, String prompt, boolean json, boolean conversation) {
+        return generateText(systemInstruction, prompt, json, conversation, false);
+    }
+
+    @SuppressWarnings("unchecked")
+    private String generateText(String systemInstruction, String prompt, boolean json, boolean conversation, boolean comparison) {
         if (!isConfigured()) {
             return null;
         }
 
         String url = "https://generativelanguage.googleapis.com/v1beta/models/"
-            + properties.getModel()
+            + (comparison ? properties.getComparisonModel() : properties.getModel())
             + ":generateContent";
 
         HttpHeaders headers = new HttpHeaders();
@@ -77,7 +109,7 @@ public class GeminiChatClient {
         Map<String, Object> generation = new HashMap<>();
         generation.put("temperature", json ? 0.1 : 0.25);
         generation.put("topP", 0.9);
-        generation.put("maxOutputTokens", json ? 4096 : 1024);
+        generation.put("maxOutputTokens", comparison ? 2048 : json ? 4096 : conversation ? 2048 : 1024);
         if (json) generation.put("responseMimeType", "application/json");
         requestBody.put("generationConfig", generation);
         List<Map<String, String>> safetySettings = new ArrayList<>();
@@ -91,18 +123,36 @@ public class GeminiChatClient {
         }
         requestBody.put("safetySettings", safetySettings);
 
-        int maxAttempts = Math.max(1, properties.getMaxAttempts());
+        int maxAttempts = comparison || conversation ? 2 : Math.max(1, properties.getMaxAttempts());
+        long started = System.nanoTime();
         for (int attempt = 1; attempt <= maxAttempts; attempt += 1) {
             try {
-                Map<String, Object> response = restTemplate.postForObject(url, new HttpEntity<>(requestBody, headers), Map.class);
-                return extractText(response);
+                RestTemplate client = comparison ? comparisonRestTemplate : conversation ? conversationRestTemplate : restTemplate;
+                Map<String, Object> response = client.postForObject(url, new HttpEntity<>(requestBody, headers), Map.class);
+                String text = extractText(response);
+                if (text == null) {
+                    Object candidates = response == null ? null : response.get("candidates");
+                    Object finishReason = candidates instanceof List<?> list && !list.isEmpty() && list.get(0) instanceof Map<?, ?> candidate
+                        ? candidate.get("finishReason") : "NO_CANDIDATE";
+                    LOGGER.warn("Gemini returned no complete text (finishReason={})", finishReason);
+                }
+                return text;
             } catch (RestClientException exception) {
-                if (attempt >= maxAttempts) {
-                    LOGGER.warn("Gemini API call failed after {} attempt(s); chatbot will use fallback response.", attempt, exception);
+                boolean transientFailure = exception instanceof org.springframework.web.client.HttpServerErrorException
+                    || exception instanceof org.springframework.web.client.HttpClientErrorException.TooManyRequests;
+                // Only retry immediate provider failures. Retrying a read timeout doubles the wait
+                // even though every caller already has a validated, deterministic fallback.
+                boolean quickFailure = (System.nanoTime() - started) < 2_000_000_000L;
+                boolean conversationRetry = transientFailure && quickFailure;
+                boolean comparisonRetry = transientFailure && quickFailure;
+                if (attempt >= maxAttempts || (comparison && !comparisonRetry) || (conversation && !conversationRetry)) {
+                    String cause = exception.getMostSpecificCause().getClass().getSimpleName();
+                    String status = exception instanceof org.springframework.web.client.HttpStatusCodeException http ? String.valueOf(http.getStatusCode().value()) : "NETWORK";
+                    LOGGER.warn("Gemini {} request failed after {} attempt(s) (status={}, cause={}); using fallback.", comparison ? "comparison" : "text", attempt, status, cause);
                     return null;
                 }
-                LOGGER.warn("Gemini API call attempt {}/{} failed; retrying in {} ms.", attempt, maxAttempts, properties.getRetryDelayMs());
-                sleepBeforeRetry();
+                LOGGER.warn("Gemini {} request attempt {}/{} failed; retrying.", comparison ? "comparison" : "text", attempt, maxAttempts);
+                if (!conversation && !comparison) sleepBeforeRetry();
             }
         }
         return null;
@@ -129,16 +179,31 @@ public class GeminiChatClient {
         body.put("systemInstruction", Map.of("parts", List.of(Map.of("text", systemInstruction))));
         body.put("contents", List.of(Map.of("role", "user", "parts", parts)));
         body.put("generationConfig", Map.of("temperature", 0.1, "topP", 0.8, "maxOutputTokens", 2048, "responseMimeType", "application/json"));
-        try {
-            return extractText(visionRestTemplate.postForObject(url, new HttpEntity<>(body, headers), Map.class));
-        } catch (RestClientException exception) {
-            LOGGER.warn("Gemini vision analysis failed; using fallback", exception);
-            return null;
+        long started = System.nanoTime();
+        // A second model is useful for an immediate provider failure, but not after a slow timeout.
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            try {
+                return extractText(visionRestTemplate.postForObject(url, new HttpEntity<>(body, headers), Map.class));
+            } catch (RestClientException exception) {
+                boolean retryable = (exception instanceof org.springframework.web.client.HttpServerErrorException
+                    || exception instanceof org.springframework.web.client.HttpClientErrorException.TooManyRequests)
+                    && (System.nanoTime() - started) < 2_000_000_000L;
+                if (!retryable || attempt == 2) {
+                    LOGGER.warn("Gemini vision failed after {} attempt(s) ({}); using fallback", attempt, exception.getClass().getSimpleName());
+                    return null;
+                }
+                String fallbackModel = properties.getVisionFallbackModel();
+                if (fallbackModel != null && !fallbackModel.isBlank()) {
+                    url = "https://generativelanguage.googleapis.com/v1beta/models/" + fallbackModel + ":generateContent";
+                }
+                LOGGER.warn("Gemini vision temporarily unavailable; retrying with configured fallback model");
+            }
         }
+        return null;
     }
 
     @SuppressWarnings("unchecked")
-    private String extractText(Map<String, Object> response) {
+    static String extractText(Map<String, Object> response) {
         if (response == null) {
             return null;
         }
@@ -146,6 +211,8 @@ public class GeminiChatClient {
         if (candidates == null || candidates.isEmpty()) {
             return null;
         }
+        Object finishReason = candidates.get(0).get("finishReason");
+        if (finishReason != null && !"STOP".equals(finishReason)) return null;
         Map<String, Object> content = (Map<String, Object>) candidates.get(0).get("content");
         if (content == null) {
             return null;
@@ -154,8 +221,10 @@ public class GeminiChatClient {
         if (parts == null || parts.isEmpty()) {
             return null;
         }
-        Object text = parts.get(0).get("text");
-        return text == null ? null : text.toString().trim();
+        String text = parts.stream().filter(part -> !Boolean.TRUE.equals(part.get("thought")))
+            .map(part -> part.get("text")).filter(String.class::isInstance).map(String.class::cast)
+            .collect(java.util.stream.Collectors.joining("\n")).trim();
+        return text.isBlank() ? null : text;
     }
 
     private void sleepBeforeRetry() {

@@ -1,0 +1,74 @@
+services:
+  - type: web
+    name: motionx-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/v1/health/ready
+    autoDeployTrigger: "off"
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: SERVER_PORT
+        value: "8080"
+      - key: JAVA_OPTS
+        value: "-XX:+UseSerialGC -Xms64m -Xmx230m -XX:ActiveProcessorCount=2"
+      - key: SERVER_TOMCAT_THREADS_MAX
+        value: "24"
+      - key: SERVER_TOMCAT_THREADS_MIN_SPARE
+        value: "4"
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "5"
+      - key: SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE
+        value: "1"
+      - key: SPRING_FLYWAY_DEFAULT_SCHEMA
+        value: motionx_migrations
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: SPRING_DATA_REDIS_URL
+        fromService:
+          type: keyvalue
+          name: motionx-redis
+          property: connectionString
+      - key: APP_JWT_SECRET
+        generateValue: true
+      - key: APP_BOOTSTRAP_ADMIN_USERNAME
+        sync: false
+      - key: APP_BOOTSTRAP_ADMIN_EMAIL
+        sync: false
+      - key: APP_BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
+      - key: APP_MARKETPLACE_STORAGE_S3_ENABLED
+        value: "true"
+      - key: APP_STORAGE_S3_PATH_STYLE_ACCESS
+        value: "true"
+      - key: APP_STORAGE_S3_INITIALIZE_BUCKET
+        value: "false"
+      - key: APP_STORAGE_S3_ENDPOINT
+        sync: false
+      - key: APP_STORAGE_S3_REGION
+        sync: false
+      - key: APP_STORAGE_S3_ACCESS_KEY
+        sync: false
+      - key: APP_STORAGE_S3_SECRET_KEY
+        sync: false
+      - key: APP_STORAGE_S3_BUCKET
+        value: motionx-media
+      - key: APP_STORAGE_S3_PUBLIC_BASE_URL
+        value: /api/v1/media/catalog
+      - key: ORDER_EMAIL_OTP_MAIL_ENABLED
+        value: "false"
+      - key: GEMINI_AI_ENABLED
+        value: "false"
+  - type: keyvalue
+    name: motionx-redis
+    region: singapore
+    plan: free
+    ipAllowList: []
+    maxmemoryPolicy: allkeys-lru

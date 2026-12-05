@@ -29,11 +29,12 @@ public class MarketplaceTradeService {
     @Transactional
     public Map<String, Object> createOffer(String username, UUID listingPublicId, CreateOfferRequest request) {
         User buyer = requireUser(username);
-        Map<String, Object> listing = one("select id, seller_id, price, status from marketplace.vehicle_listings where public_id = ?", listingPublicId);
+        Map<String, Object> listing = one("select id, seller_id, price, status, listing_type from marketplace.vehicle_listings where public_id = ?", listingPublicId);
         long listingId = ((Number) listing.get("id")).longValue();
         long sellerId = ((Number) listing.get("seller_id")).longValue();
         if (sellerId == buyer.getId()) throw badRequest("Bạn không thể trả giá cho tin của chính mình");
         if (!"PUBLISHED".equals(listing.get("status"))) throw badRequest("Tin đăng không còn nhận đề nghị");
+        if ("EXCHANGE".equals(listing.get("listing_type"))) throw badRequest("Tin này chỉ nhận trao đổi xe.");
         if (request.depositAmount().compareTo(request.amount()) > 0) throw badRequest("Tiền cọc không được lớn hơn giá đề nghị");
         UUID publicId = UUID.randomUUID();
         Long id = jdbc.queryForObject("""
@@ -47,6 +48,8 @@ public class MarketplaceTradeService {
         User user = requireUser(username);
         return jdbc.queryForList("""
             select o.id, o.public_id as "publicId", o.listing_id as "listingId", l.title as "listingTitle",
+                   l.public_id as "listingPublicId", vi.public_url as "listingImageUrl", l.province as "listingProvince",
+                   coalesce(nullif(trim(s.first_name || ' ' || s.last_name), ''), s.username) as "sellerName",
                    o.buyer_id as "buyerId", o.seller_id as "sellerId", o.amount, o.deposit_amount as "depositAmount",
                    o.message, o.status, o.expires_at as "expiresAt", o.created_at as "createdAt",
                    coalesce(nullif(trim(b.first_name || ' ' || b.last_name), ''), b.username) as "buyerName",
@@ -59,6 +62,10 @@ public class MarketplaceTradeService {
             from marketplace.offers o
             join marketplace.vehicle_listings l on l.id=o.listing_id
             join ebike_auth.users b on b.id=o.buyer_id
+            join ebike_auth.users s on s.id=o.seller_id
+            left join lateral (select public_url from marketplace.vehicle_images
+                where listing_id=l.id and moderation_status='APPROVED' and mime_type like 'image/%'
+                order by primary_image desc, sort_order, id limit 1) vi on true
             where o.buyer_id=? or o.seller_id=? order by o.created_at desc
             """, user.getId(), user.getId());
     }
@@ -70,8 +77,9 @@ public class MarketplaceTradeService {
         if (((Number) offer.get("seller_id")).longValue() != seller.getId()) throw forbidden();
         if (!"PENDING".equals(offer.get("status")) && !"COUNTERED".equals(offer.get("status"))) throw badRequest("Đề nghị không còn hiệu lực");
         Long listingId = ((Number) offer.get("listing_id")).longValue();
-        Map<String,Object> currentListing=one("select status from marketplace.vehicle_listings where id=? for update",listingId);
+        Map<String,Object> currentListing=one("select status,listing_type from marketplace.vehicle_listings where id=? for update",listingId);
         if(!"PUBLISHED".equals(currentListing.get("status"))) throw badRequest("Tin không còn nhận giao dịch");
+        if("EXCHANGE".equals(currentListing.get("listing_type"))) throw badRequest("Tin này chỉ nhận trao đổi xe.");
         Boolean expired=jdbc.queryForObject("select expires_at < now() from marketplace.offers where id=?",Boolean.class,offer.get("id"));
         if(Boolean.TRUE.equals(expired)) throw badRequest("Đề nghị đã hết hạn");
         Integer active = jdbc.queryForObject("select count(*) from marketplace.transactions where listing_id=? and status not in ('COMPLETED','CANCELLED','REFUNDED')", Integer.class, listingId);
@@ -94,10 +102,18 @@ public class MarketplaceTradeService {
         return jdbc.queryForList("""
             select t.id, t.public_id as "publicId", t.transaction_number as "transactionNumber", t.listing_id as "listingId",
                    l.title as "listingTitle", t.buyer_id as "buyerId", t.seller_id as "sellerId", t.agreed_price as "agreedPrice",
+                   l.public_id as "listingPublicId", vi.public_url as "listingImageUrl", l.province as "listingProvince",
+                   coalesce(nullif(trim(b.first_name || ' ' || b.last_name), ''), b.username) as "buyerName",
+                   coalesce(nullif(trim(s.first_name || ' ' || s.last_name), ''), s.username) as "sellerName",
                    t.deposit_amount as "depositAmount", t.remaining_amount as "remainingAmount", t.status, t.created_at as "createdAt",
                    p.public_id as "paymentPublicId", p.payment_stage as "paymentStage", p.provider as "paymentProvider",
                    p.amount as "paymentAmount", p.status as "paymentStatus", p.payment_reference as "paymentReference"
             from marketplace.transactions t join marketplace.vehicle_listings l on l.id=t.listing_id
+            join ebike_auth.users b on b.id=t.buyer_id
+            join ebike_auth.users s on s.id=t.seller_id
+            left join lateral (select public_url from marketplace.vehicle_images
+                where listing_id=l.id and moderation_status='APPROVED' and mime_type like 'image/%'
+                order by primary_image desc, sort_order, id limit 1) vi on true
             left join lateral (select * from marketplace_payment.payments mp where mp.transaction_id=t.id order by mp.created_at desc limit 1) p on true
             where t.buyer_id=? or t.seller_id=? order by t.created_at desc
             """, user.getId(), user.getId());
