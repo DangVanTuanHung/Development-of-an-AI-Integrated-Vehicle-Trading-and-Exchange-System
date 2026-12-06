@@ -637,3 +637,24 @@
   background-color: #211932;
   background-image: linear-gradient(135deg, #211932 0%, #2d2343 52%, #181225 100%);
 }
+
+.motionx-footer {
+  background-color: #4c1d95;
+  background-image:
+    radial-gradient(ellipse at 95% 5%, rgba(236, 72, 153, 0.55) 0%, transparent 52%),
+    radial-gradient(ellipse at 5% 90%, rgba(56, 189, 248, 0.2) 0%, transparent 45%),
+    radial-gradient(ellipse at 45% 0%, rgba(139, 92, 246, 0.55) 0%, transparent 55%),
+    linear-gradient(120deg, #1b0a40 0%, #4c1d95 35%, #6d28d9 65%, #86198f 100%);
+}
+
+.storefront-shell > main, .motionx-footer section > *, .motionx-footer form { min-width: 0; }
+.motionx-footer { overflow-wrap: anywhere; }
+.motionx-footer form button, .motionx-footer form svg { flex-shrink: 0; }
+@media (max-width: 480px) {
+  .motionx-footer > div { padding: 32px 16px; }
+  .motionx-footer section:first-child { padding: 20px 16px; margin-bottom: 32px; }
+  .motionx-footer form > div { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 6px; }
+  .motionx-footer form input { width: 100%; min-width: 0; font-size: 16px; }
+  .motionx-footer form button { grid-column: 1 / -1; justify-content: center; min-height: 44px; }
+  .motionx-footer form svg { margin-left: 4px; }
+}
