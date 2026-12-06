@@ -66,7 +66,9 @@ const LoginPageApi = () => {
             ? "/manager"
             : "/customer/profile";
       const from = routeState?.from;
-      navigate(typeof from === "string" && from.startsWith("/") && !from.startsWith("//") && !["/auth","/forgot-password"].includes(from) ? from : defaultPath);
+      const safeReturn = typeof from === "string" && /^\/(?![\/\\])/.test(from) && !from.includes("\\")
+        && !["/auth", "/forgot-password", "/signup"].includes(from.split(/[?#]/)[0]);
+      navigate(safeReturn ? from : defaultPath, { replace: true });
     } catch (loginError) {
       const message =
         loginError instanceof Error ? loginError.message : "Đăng nhập thất bại. Vui lòng kiểm tra lại thông tin.";
