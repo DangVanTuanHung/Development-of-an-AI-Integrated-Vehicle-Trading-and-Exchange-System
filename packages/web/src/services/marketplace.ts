@@ -4,6 +4,7 @@ import { API_BASE_URL } from "@ebike/shared-code/config";
 export type MarketplaceCategory = { id: number; name: string; slug: string; parentId: number | null };
 export type MarketplaceBrand = { id: number; name: string; slug: string };
 export type MarketplaceModel = { id: number; name: string; slug: string; brandId: number; categoryId: number };
+export type SellerFollow = { following: boolean; followerCount: number };
 export type ListingReportReason = "WRONG_INFORMATION" | "FAKE_LISTING" | "DUPLICATE_LISTING" | "INAPPROPRIATE_CONTENT" | "SUSPECTED_FRAUD" | "OTHER";
 export const listingReportReasonLabels: Record<ListingReportReason, string> = {
   WRONG_INFORMATION: "Thông tin xe không đúng",
@@ -131,6 +132,12 @@ export const marketplaceAPI = {
     (await apiClient.get<{ favorite: boolean }>(`/marketplace/listings/${listingId}/favorite`)).data,
   favoriteListings: async () =>
     (await apiClient.get<MarketplaceListing[]>("/marketplace/favorites")).data,
+  sellerFollow: async (id: number) => (await apiClient.get<SellerFollow>(`/marketplace/sellers/${id}/follow`)).data,
+  setSellerFollow: async (id: number, following: boolean) => {
+    const endpoint = `/marketplace/sellers/${id}/follow`;
+    const response = following ? await apiClient.put<SellerFollow>(endpoint) : await apiClient.delete<SellerFollow>(endpoint);
+    return response.data;
+  },
   myReports: async () => (await apiClient.get<MarketplaceListingReport[]>("/marketplace/reports/mine")).data,
   reportListing: async (listingId: string, reason: string) =>
     (await apiClient.post<{ reported: boolean }>(`/marketplace/listings/${listingId}/report`, { reason })).data,
