@@ -70,7 +70,7 @@ export async function request<T>(path: string, token?: string | null, options: {
       body: options.form || (options.body === undefined ? undefined : JSON.stringify(options.body)),
       signal: controller.signal,
       credentials: "omit",
-      ...(sendsCredentials ? { redirect: "error" as const } : {}),
+      ...(sendsCredentials || token ? { redirect: "error" as const } : {}),
     });
     const raw = await response.text();
     let value: unknown;
