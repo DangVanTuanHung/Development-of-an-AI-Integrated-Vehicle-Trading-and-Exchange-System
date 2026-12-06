@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -54,6 +55,7 @@ public class AdminServiceImpl implements AdminService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JdbcTemplate jdbc;
 
     public AdminServiceImpl(
         PricingRuleRepository pricingRuleRepository,
@@ -61,7 +63,8 @@ public class AdminServiceImpl implements AdminService {
         AdminAuditLogRepository auditLogRepository,
         UserRepository userRepository,
         RoleRepository roleRepository,
-        PasswordEncoder passwordEncoder
+        PasswordEncoder passwordEncoder,
+        JdbcTemplate jdbc
     ) {
         this.pricingRuleRepository = pricingRuleRepository;
         this.promotionRepository = promotionRepository;
@@ -69,6 +72,7 @@ public class AdminServiceImpl implements AdminService {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jdbc = jdbc;
     }
 
     @Override
@@ -193,10 +197,32 @@ public class AdminServiceImpl implements AdminService {
     public List<AdminAccountResponse> getAccounts(String type) {
         String normalizedType = normalizeNullable(type);
 
-        return userRepository.findAll().stream()
-            .map(this::toAccountResponse)
+        return jdbc.query("""
+            select u.id, u.username, u.email, u.first_name, u.last_name, u.account_status,
+                u.is_active, u.is_verified, u.created_at, u.updated_at,
+                array(
+                    select r.name from ebike_auth.user_roles ur
+                    join ebike_auth.roles r on r.id = ur.role_id
+                    where ur.user_id = u.id
+                ) as role_names
+            from ebike_auth.users u
+            order by u.created_at desc
+            """,
+            (rs, row) -> accountResponse(
+                rs.getLong("id"),
+                rs.getString("username"),
+                rs.getString("email"),
+                rs.getString("first_name"),
+                rs.getString("last_name"),
+                rs.getString("account_status"),
+                rs.getBoolean("is_active"),
+                rs.getBoolean("is_verified"),
+                rs.getObject("created_at", LocalDateTime.class),
+                rs.getObject("updated_at", LocalDateTime.class),
+                List.of((String[]) rs.getArray("role_names").getArray())
+            )
+        ).stream()
             .filter(account -> normalizedType == null || normalizedType.equals(account.accountType()))
-            .sorted(Comparator.comparing(AdminAccountResponse::createdAt).reversed())
             .toList();
     }
 
@@ -340,25 +366,26 @@ public class AdminServiceImpl implements AdminService {
     }
 
     private AdminAccountResponse toAccountResponse(User user) {
-        List<String> roles = user.getRoles().stream()
-            .map(Role::getName)
-            .sorted()
-            .toList();
+        return accountResponse(
+            user.getId(), user.getUsername(), user.getEmail(), user.getFirstName(), user.getLastName(),
+            user.getAccountStatus(), user.getActive(), user.getVerified(), user.getCreatedAt(),
+            user.getUpdatedAt(), user.getRoles().stream().map(Role::getName).toList()
+        );
+    }
+
+    private AdminAccountResponse accountResponse(
+        long id, String username, String email, String firstName, String lastName,
+        String status, boolean active, Boolean verified, LocalDateTime createdAt,
+        LocalDateTime updatedAt, List<String> roleNames
+    ) {
+        List<String> roles = roleNames.stream().sorted().toList();
         String primaryRole = roles.isEmpty() ? "CUSTOMER" : roles.get(0);
         String accountType = "CUSTOMER".equals(primaryRole) ? "CUSTOMER" : "ADMIN";
 
         return new AdminAccountResponse(
-            user.getId(),
-            displayName(user),
-            user.getUsername(),
-            user.getEmail(),
-            accountType,
-            primaryRole,
-            normalizeOrDefault(user.getAccountStatus(), user.getActive() ? "ACTIVE" : "INACTIVE", ACCOUNT_STATUSES),
-            user.getVerified(),
-            user.getCreatedAt(),
-            user.getUpdatedAt(),
-            roles
+            id, displayName(username, firstName, lastName), username, email, accountType, primaryRole,
+            normalizeOrDefault(status, active ? "ACTIVE" : "INACTIVE", ACCOUNT_STATUSES),
+            verified, createdAt, updatedAt, roles
         );
     }
 
@@ -434,10 +461,14 @@ public class AdminServiceImpl implements AdminService {
     }
 
     private String displayName(User user) {
-        String firstName = user.getFirstName() == null ? "" : user.getFirstName().trim();
-        String lastName = user.getLastName() == null ? "" : user.getLastName().trim();
-        String fullName = (firstName + " " + lastName).trim();
-        return fullName.isBlank() ? user.getUsername() : fullName;
+        return displayName(user.getUsername(), user.getFirstName(), user.getLastName());
+    }
+
+    private String displayName(String username, String firstName, String lastName) {
+        String first = firstName == null ? "" : firstName.trim();
+        String last = lastName == null ? "" : lastName.trim();
+        String fullName = (first + " " + last).trim();
+        return fullName.isBlank() ? username : fullName;
     }
 
     private String roleTitle(String role) {
