@@ -21,9 +21,12 @@ const Header = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { isAuthenticated, user } = useAuth();
-  const { latestViewing, dismissViewing, openViewing } = useViewingNotifications(isAuthenticated, user?.id);
   const counts = useNavigationCounts(isAuthenticated, user?.id);
   const unreadViewings = counts["/viewings"] || 0;
+  const unreadExchanges = counts["/exchanges"] || 0;
+  const { latestViewing, dismissViewing, openViewing } = useViewingNotifications(
+    isAuthenticated, user?.id, unreadViewings, unreadExchanges,
+  );
   const [mobileOpen, setMobileOpen] = useState(false);
   const navCounts = { listings: counts["/my-listings"] || 0 };
   const isManager = user?.roles.includes("MANAGER");

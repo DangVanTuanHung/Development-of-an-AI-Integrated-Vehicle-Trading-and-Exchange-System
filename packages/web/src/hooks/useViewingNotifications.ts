@@ -3,7 +3,9 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { notificationAPI } from "@ebike/shared-code/api";
 import type { UserNotification } from "@ebike/shared-code/types";
 
-export function useViewingNotifications(enabled: boolean, userId: number | string | undefined) {
+export function useViewingNotifications(
+  enabled: boolean, userId: number | string | undefined, unreadViewings: number, unreadExchanges: number,
+) {
   const navigate = useNavigate();
   const location = useLocation();
   const [items, setItems] = useState<UserNotification[]>([]);
@@ -12,11 +14,16 @@ export function useViewingNotifications(enabled: boolean, userId: number | strin
   useEffect(() => {
     setItems([]);
     setDismissed([]);
-    if (!enabled) return;
+  }, [enabled, userId]);
+  useEffect(() => {
+    if (!enabled || unreadViewings + unreadExchanges === 0) {
+      setItems([]);
+      return;
+    }
     let active = true;
     let pending = false;
     const load = async () => {
-      if (pending) return;
+      if (pending || document.hidden) return;
       pending = true;
       try {
         const result = await notificationAPI.list();
@@ -36,7 +43,7 @@ export function useViewingNotifications(enabled: boolean, userId: number | strin
       window.removeEventListener("focus", sync);
       window.removeEventListener("viewing-notifications-updated", sync);
     };
-  }, [enabled, userId]);
+  }, [enabled, userId, unreadViewings, unreadExchanges]);
   useEffect(() => {
     if (!enabled || !["/viewings", "/exchanges"].includes(location.pathname)) return;
     const requestId = new URLSearchParams(location.search).get("request");
