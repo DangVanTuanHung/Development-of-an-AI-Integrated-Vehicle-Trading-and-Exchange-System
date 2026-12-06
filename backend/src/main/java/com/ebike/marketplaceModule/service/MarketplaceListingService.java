@@ -8,7 +8,11 @@ import com.ebike.marketplaceModule.dto.ListingReportRequest;
 import com.ebike.marketplaceModule.dto.SellerSummaryResponse;
 import com.ebike.marketplaceModule.entity.VehicleListing;
 import com.ebike.marketplaceModule.repository.VehicleListingRepository;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.text.Normalizer;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -45,12 +49,12 @@ public class MarketplaceListingService {
 
     @Transactional(readOnly = true)
     public List<ListingResponse> publicListings() {
-        return listingRepository.findByStatusOrderByPublishedAtDesc("PUBLISHED").stream().map(this::toResponse).toList();
+        return toResponses(listingRepository.findByStatusOrderByPublishedAtDesc("PUBLISHED"));
     }
 
     @Transactional(readOnly = true)
     public List<ListingResponse> ownListings(String username) {
-        return listingRepository.findBySellerUsernameOrderByCreatedAtDesc(username).stream().map(this::toResponse).toList();
+        return toResponses(listingRepository.findBySellerUsernameOrderByCreatedAtDesc(username));
     }
 
     @Transactional(readOnly = true)
@@ -175,7 +179,12 @@ public class MarketplaceListingService {
         User user = userRepository.findByUsername(username)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
         List<Long> ids = jdbcTemplate.queryForList("select listing_id from marketplace.listing_favorites where user_id=? order by created_at desc", Long.class, user.getId());
-        return ids.stream().map(listingRepository::findById).flatMap(java.util.Optional::stream).map(this::toResponse).toList();
+        if (ids.isEmpty()) return List.of();
+        Map<Long, VehicleListing> listings = new HashMap<>();
+        for (VehicleListing listing : listingRepository.findByIdIn(ids)) {
+            listings.put(listing.getId(), listing);
+        }
+        return toResponses(ids.stream().map(listings::get).filter(java.util.Objects::nonNull).toList());
     }
 
     @Transactional
@@ -424,22 +433,69 @@ public class MarketplaceListingService {
     }
 
     private ListingResponse toResponse(VehicleListing listing) {
+        List<String> images = jdbcTemplate.queryForList("select public_url from marketplace.vehicle_images where listing_id=? and moderation_status='APPROVED' order by primary_image desc, sort_order", String.class, listing.getId());
+        Map<String, Object> details = jdbcTemplate.query(
+            "select manufacture_year, registration_year, mileage_km, exterior_color, fuel_type::text, transmission::text, engine_capacity_cc, range_km, seats, owners_count, origin from marketplace.vehicle_details where listing_id=?",
+            rs -> rs.next() ? readDetails(rs) : Map.of(), listing.getId());
+        String note = jdbcTemplate.query(
+            "select note from marketplace.listing_moderations where listing_id=? and reason_code is distinct from 'USER_REPORT' order by id desc limit 1",
+            rs -> rs.next() ? rs.getString(1) : null, listing.getId());
+        return toResponse(listing, new ListingMetadata(images, details, note));
+    }
+
+    private List<ListingResponse> toResponses(List<VehicleListing> listings) {
+        if (listings.isEmpty()) return List.of();
+        String ids = listings.stream().map(listing -> listing.getId().toString())
+            .collect(java.util.stream.Collectors.joining(",", "{", "}"));
+        Map<Long, ListingMetadata> metadata = jdbcTemplate.query("""
+            select l.id as listing_id, d.manufacture_year, d.registration_year, d.mileage_km,
+                   d.exterior_color, d.fuel_type::text, d.transmission::text, d.engine_capacity_cc,
+                   d.range_km, d.seats, d.owners_count, d.origin,
+                   array(select i.public_url from marketplace.vehicle_images i
+                         where i.listing_id=l.id and i.moderation_status='APPROVED'
+                         order by i.primary_image desc, i.sort_order) as image_urls,
+                   (select m.note from marketplace.listing_moderations m
+                    where m.listing_id=l.id and m.reason_code is distinct from 'USER_REPORT'
+                    order by m.id desc limit 1) as moderation_note
+            from marketplace.vehicle_listings l
+            left join marketplace.vehicle_details d on d.listing_id=l.id
+            where l.id=any(cast(? as bigint[]))
+            """, rs -> {
+                Map<Long, ListingMetadata> rows = new HashMap<>();
+                while (rs.next()) {
+                    List<String> images = Arrays.asList((String[]) rs.getArray("image_urls").getArray());
+                    rows.put(rs.getLong("listing_id"), new ListingMetadata(images, readDetails(rs),
+                        rs.getString("moderation_note")));
+                }
+                return rows;
+            }, ids);
+        return listings.stream()
+            .map(listing -> toResponse(listing, metadata.getOrDefault(listing.getId(), ListingMetadata.EMPTY)))
+            .toList();
+    }
+
+    private Map<String, Object> readDetails(ResultSet rs) throws SQLException {
+        Map<String, Object> row = new HashMap<>();
+        String[] names = {"manufacture_year", "registration_year", "mileage_km", "exterior_color", "fuel_type", "transmission", "engine_capacity_cc", "range_km", "seats", "owners_count", "origin"};
+        for (String name : names) row.put(name, rs.getObject(name));
+        return row;
+    }
+
+    private record ListingMetadata(List<String> images, Map<String, Object> details, String moderationNote) {
+        private static final ListingMetadata EMPTY = new ListingMetadata(List.of(), Map.of(), null);
+    }
+
+    private ListingResponse toResponse(VehicleListing listing, ListingMetadata metadata) {
         User seller = listing.getSeller();
         String sellerName = ((seller.getFirstName() == null ? "" : seller.getFirstName()) + " " + (seller.getLastName() == null ? "" : seller.getLastName())).trim();
         if (sellerName.isBlank()) sellerName = seller.getUsername();
-        List<String> images = jdbcTemplate.queryForList("select public_url from marketplace.vehicle_images where listing_id=? and moderation_status='APPROVED' order by primary_image desc, sort_order", String.class, listing.getId());
+        List<String> images = metadata.images();
         String imageUrl = images.isEmpty() ? null : images.get(0);
-        Map<String, Object> details = jdbcTemplate.query("select manufacture_year, registration_year, mileage_km, exterior_color, fuel_type::text, transmission::text, engine_capacity_cc, range_km, seats, owners_count, origin from marketplace.vehicle_details where listing_id=?", rs -> {
-            if (!rs.next()) return Map.of();
-            Map<String, Object> row = new java.util.HashMap<>();
-            String[] names = {"manufacture_year", "registration_year", "mileage_km", "exterior_color", "fuel_type", "transmission", "engine_capacity_cc", "range_km", "seats", "owners_count", "origin"};
-            for (String name : names) row.put(name, rs.getObject(name));
-            return row;
-        }, listing.getId());
+        Map<String, Object> details = metadata.details();
         return new ListingResponse(listing.getId(), listing.getPublicId(), seller.getId(), sellerName, seller.getPhoneNumber(), seller.getAvatarUrl(), listing.getCategoryId(), listing.getBrandId(), listing.getModelId(), listing.getTitle(), listing.getSlug(), listing.getDescription(), listing.getListingType(), listing.getCondition(), listing.getStatus(), listing.getPrice(), listing.isNegotiable(), listing.isExchangeAllowed(), listing.getProvince(), listing.getDistrict(), listing.getAddressText(), imageUrl, images,
             integerValue(details.get("manufacture_year")), integerValue(details.get("registration_year")), integerValue(details.get("mileage_km")), (String) details.get("exterior_color"), (String) details.get("fuel_type"), (String) details.get("transmission"), integerValue(details.get("engine_capacity_cc")), integerValue(details.get("range_km")), integerValue(details.get("seats")), integerValue(details.get("owners_count")), (String) details.get("origin"),
             listing.getViewCount(), listing.getFavoriteCount(), listing.getPublishedAt(), listing.getCreatedAt(),
-            jdbcTemplate.query("select note from marketplace.listing_moderations where listing_id=? and reason_code is distinct from 'USER_REPORT' order by id desc limit 1", rs -> rs.next() ? rs.getString(1) : null, listing.getId()));
+            metadata.moderationNote());
     }
 
     private String slugify(String value) {

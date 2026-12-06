@@ -21,30 +21,62 @@ const MarketplaceBrowsePage = () => {
   const [applied, setApplied] = useState({ search: "", province: "", category: "" as VehicleCategoryKey | "" });
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    Promise.all([marketplaceAPI.listings(), marketplaceAPI.categories()])
-      .then(([listingData, categoryData]) => { setListings(listingData); setCategories(categoryData); })
-      .catch(() => setLoadError("Chưa tải được danh sách xe. Vui lòng thử lại."))
-      .finally(() => setLoading(false));
-  }, []);
+    let active = true;
+    let pending = false;
+    const load = async (showLoading: boolean) => {
+      if (pending) return;
+      pending = true;
+      if (showLoading) {
+        setLoading(true);
+        setLoadError("");
+      }
+      void marketplaceAPI.categories().then((items) => {
+        if (active) setCategories(items);
+      }).catch(() => undefined);
+
+      try {
+        const items = await marketplaceAPI.listings();
+        if (active) {
+          setListings(items);
+          setLoadError("");
+        }
+      } catch {
+        if (active && showLoading) setLoadError("Chưa tải được danh sách xe.");
+      } finally {
+        pending = false;
+        if (active) setLoading(false);
+      }
+    };
+    const sync = () => {
+      if (document.visibilityState === "visible") void load(false);
+    };
+    void load(true);
+    const interval = window.setInterval(sync, 30000);
+    window.addEventListener("focus", sync);
+    return () => { active = false; window.clearInterval(interval); window.removeEventListener("focus", sync); };
+  }, [loadAttempt]);
+
   useEffect(() => {
+    if (!isAuthenticated) {
+      setFavoriteIds(new Set());
+      return;
+    }
     let active = true;
     const sync = () => {
-      if (!active || document.visibilityState !== "visible") return;
-      void Promise.all([marketplaceAPI.listings(), marketplaceAPI.categories()]).then(([items, kinds]) => {
-        if (active) { setListings(items); setCategories(kinds); }
-      }).catch(() => undefined);
-      if (isAuthenticated) void marketplaceAPI.favoriteListings().then(items => {
-        if (active) setFavoriteIds(new Set(items.map(item => item.publicId)));
+      if (document.visibilityState !== "visible") return;
+      void marketplaceAPI.favoriteListings().then((items) => {
+        if (active) setFavoriteIds(new Set(items.map((item) => item.publicId)));
       }).catch(() => undefined);
     };
+    sync();
     const interval = window.setInterval(sync, 30000);
     window.addEventListener("focus", sync);
     return () => { active = false; window.clearInterval(interval); window.removeEventListener("focus", sync); };
   }, [isAuthenticated]);
-  useEffect(() => { if (isAuthenticated) void marketplaceAPI.favoriteListings().then((items) => setFavoriteIds(new Set(items.map((item) => item.publicId)))); }, [isAuthenticated]);
 
   useEffect(() => {
     if (location.hash !== "#vehicle-search") return;
@@ -153,12 +185,12 @@ const MarketplaceBrowsePage = () => {
           <div><p className="text-xs font-bold uppercase tracking-[.18em] text-violet-600">Marketplace</p><h2 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Phương tiện đang được quan tâm</h2></div>
           <div className="flex flex-wrap items-center gap-3">
             <Link to="/compare-listings" className="compare-secondary">So sánh phương tiện</Link>
-            <p role="status" aria-live="polite" className="text-sm text-slate-500">{loading ? "Đang tải xe..." : `${visible.length} tin đăng${applied.category ? ` · ${vehicleCategories.find((item) => item.key === applied.category)?.label}` : ""}`}</p>
+            <p role="status" aria-live="polite" className="text-sm text-slate-500">{loading ? "Đang tải xe..." : loadError && listings.length === 0 ? "" : `${visible.length} tin đăng${applied.category ? ` · ${vehicleCategories.find((item) => item.key === applied.category)?.label}` : ""}`}</p>
             {hasFilters ? <button type="button" onClick={clearFilters} className="inline-flex items-center gap-1.5 rounded-full border border-violet-200 bg-white px-4 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50"><X size={15} />Xóa bộ lọc</button> : null}
           </div>
         </div>
 
-        {loadError ? <div role="alert" className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-900">{loadError} <button type="button" onClick={() => window.location.reload()} className="font-bold underline">Thử lại</button></div> : null}
+        {loadError ? <div role="alert" className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-900">{loadError} <button type="button" onClick={() => setLoadAttempt((attempt) => attempt + 1)} className="font-bold underline">Thử lại</button></div> : null}
 
         {loading ? <div className="grid min-h-64 place-items-center text-slate-500">Đang tải marketplace...</div> : (
           <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
