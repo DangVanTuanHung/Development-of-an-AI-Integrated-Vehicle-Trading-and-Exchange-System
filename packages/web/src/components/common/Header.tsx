@@ -9,6 +9,7 @@ const navItems = [
   { to: "/search", label: "Khám phá" },
   { to: "/sell", label: "Đăng tin" },
   { to: "/deals", label: "Giao dịch" },
+  { to: "/compare-listings", label: "So sánh" },
   { to: "/support", label: "Hỗ trợ" },
   { to: "/favorites", label: "Yêu thích" }
 ];
