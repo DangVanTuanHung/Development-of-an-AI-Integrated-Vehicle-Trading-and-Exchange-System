@@ -46,6 +46,7 @@ import CustomerOrderDetailPage from "../pages/customer/CustomerOrderDetailPage";
 import CustomerNotificationsPage from "../pages/customer/CustomerNotificationsPage";
 import CustomerPaymentHistoryPage from "../pages/customer/CustomerPaymentHistoryPage";
 import CustomerProfilePage from "../pages/customer/CustomerProfilePage";
+import MyListingsDashboard from "../pages/manager/MyListingsDashboard";
 import ManagerProductsPage from "../pages/manager/ManagerProductsPage";
 
 const router = createBrowserRouter([
@@ -140,7 +141,7 @@ const router = createBrowserRouter([
       { path: "payments", element: <Navigate to="/manager/transactions" replace /> },
       
       
-      { path: "products", element: <ManagerProductsPage /> },
+      { path: "products", element: <MyListingsDashboard /> },
       { path: "products/new", element: <PostListingPage management /> },
       { path: "products/:id/edit", element: <PostListingPage management /> },
       { path: "reports", element: <CommunityModerationPage /> },
