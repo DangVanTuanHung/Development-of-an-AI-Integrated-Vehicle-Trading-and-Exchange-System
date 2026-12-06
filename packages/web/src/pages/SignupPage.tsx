@@ -88,7 +88,7 @@ const SignupPage = () => {
         password: formData.password
       }).unwrap();
 
-      navigate("/customer/profile");
+      navigate("/customer/profile", { replace: true });
     } catch (signupError) {
       setError(getErrorMessage(signupError));
     } finally {
