@@ -1,4 +1,4 @@
-export type NotificationType = "ORDER_STATUS" | "PAYMENT_SUCCESS" | "PAYMENT_FAILED";
+export type NotificationType = "ORDER_STATUS" | "PAYMENT_SUCCESS" | "PAYMENT_FAILED" | "REPORT";
 
 export interface UserNotification {
   id: number;

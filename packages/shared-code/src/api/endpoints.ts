@@ -80,8 +80,8 @@ export const API_ENDPOINTS = {
     list: "/showrooms"
   },
   chat: {
-    message: "/marketplace/advisor/ask",
-    history: "/chat/history"
+    message: "/chatbot/ask",
+    conversations: "/chatbot/conversations"
   },
   payments: {
     history: "/payments/history",

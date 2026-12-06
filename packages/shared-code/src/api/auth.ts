@@ -1,10 +1,13 @@
+import { isBrowserTab, readAuthToken, saveRememberedToken, saveTabToken } from "./tabSession";
 import { apiClient } from "./client";
 import { API_ENDPOINTS } from "./endpoints";
 import type { ChangePasswordRequest, EnhancedAuthResponse, LoginRequest, RegisterRequest, UpdateProfileRequest, UserProfileResponse } from "../types";
 
 export const authAPI = {
-  login: async (payload: LoginRequest) => {
-    const response = await apiClient.post<EnhancedAuthResponse>(API_ENDPOINTS.auth.enhancedLogin, payload);
+  login: async ({ rememberMe = false, ...credentials }: LoginRequest & { rememberMe?: boolean }) => {
+    const response = await apiClient.post<EnhancedAuthResponse>(API_ENDPOINTS.auth.enhancedLogin, credentials);
+    saveTabToken(response.data.token);
+    saveRememberedToken(rememberMe ? response.data.token : null);
     return response.data;
   },
   register: async (payload: RegisterRequest) => {
@@ -12,9 +15,11 @@ export const authAPI = {
     return response.data;
   },
   logout: async () => {
+    if (isBrowserTab()) { saveTabToken(null); saveRememberedToken(null); return; }
     await apiClient.post(API_ENDPOINTS.auth.logout);
   },
   getSession: async () => {
+    if (isBrowserTab() && !readAuthToken()) return null;
     const response = await apiClient.get<UserProfileResponse | null>(API_ENDPOINTS.auth.session, {
       validateStatus: (status) => status === 200 || status === 204
     });
