@@ -199,7 +199,7 @@ export default function SupportConsolePage() {
                   </select>
                 </label>
               </div>
-              <label className="mt-5 block text-xs font-bold uppercase text-slate-500">Ghi chú nội bộ (khách hàng không thấy)
+              <label className="mt-5 block text-xs font-bold uppercase text-slate-500">Ghi chú xử lý (khách hàng có thể xem)
                 <textarea value={draft.staffNote} onChange={(event) => setDraft({ ...draft, staffNote: event.target.value })}
                   maxLength={5000} rows={6} className="mt-2 w-full rounded-xl border p-4 text-sm normal-case outline-none focus:ring-2 focus:ring-blue-100"
                   placeholder="Ghi nhận bước kiểm tra, chứng cứ và đầu việc đã thực hiện..." />

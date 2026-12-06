@@ -20,7 +20,7 @@ export default function MarketplaceMyReportsPage() {
     finally { setLoading(false); }
   };
   useEffect(() => { if (isAuthenticated) void load(); }, [isAuthenticated]);
-  if (isBootstrapping) return <p role="status" className="pt-32 text-center">?ang ki?m tra ??ng nh?p...</p>;
+  if (isBootstrapping) return <p role="status" className="pt-32 text-center">Đang kiểm tra đăng nhập...</p>;
   if (!isAuthenticated) return <Navigate to="/auth" replace state={{ from: "/my-reports" }} />;
   return <main className="min-h-screen bg-[#faf7ff] px-5 pb-20 pt-32 sm:px-8">
     <div className="mx-auto max-w-5xl">

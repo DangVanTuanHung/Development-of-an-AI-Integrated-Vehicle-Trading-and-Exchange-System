@@ -83,7 +83,7 @@ export default function SupportPagePremium() {
     {isAuthenticated && <article className="mt-8 rounded-[28px] bg-white p-7 shadow-sm"><div className="flex items-center justify-between"><h2 className="flex items-center gap-2 text-xl font-bold"><Clock3 className="text-violet-600"/>Yêu cầu của tôi</h2><button type="button" onClick={() => supportAPI.mine().then(setTickets).catch(() => setError("Không thể làm mới yêu cầu."))} className="text-sm font-semibold text-violet-700">Làm mới</button></div>
       <div className="mt-5 grid gap-3 md:grid-cols-2">{tickets.length ? tickets.map(ticket => <div key={ticket.id} className="rounded-2xl border p-5"><div className="flex justify-between gap-2"><b className="text-violet-700">{ticket.ticketCode}</b><span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-bold text-violet-700">{labels[ticket.status]}</span></div>
         <h3 className="mt-3 font-bold">{ticket.subject}</h3><p className="mt-2 whitespace-pre-wrap text-sm text-slate-500">{ticket.message}</p>
-        {ticket.staffNote && <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm"><b>Ph?n h?i:</b> {ticket.staffNote}</p>}
+        {ticket.staffNote && <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm"><b>Phản hồi:</b> {ticket.staffNote}</p>}
         <TicketThread id={ticket.id} closed={ticket.status === "CLOSED"} />
       </div>) : <p className="text-sm text-slate-500">Bạn chưa có yêu cầu nào.</p>}</div>
     </article>}

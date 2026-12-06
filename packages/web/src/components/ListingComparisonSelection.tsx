@@ -20,7 +20,7 @@ function readSelection(): SelectedListing[] {
       return item.imageUrl == null || typeof item.imageUrl === "string";
     }).slice(0, 3);
     return readComparison().filter(isListingId).map(publicId =>
-      entries.find(item => item.publicId === publicId) ?? { publicId, title: "Tin xe ?? ch?n" }
+      entries.find(item => item.publicId === publicId) ?? { publicId, title: "Tin xe đã chọn" }
     );
   } catch { return []; }
 }
