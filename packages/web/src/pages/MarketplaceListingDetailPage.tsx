@@ -1,12 +1,9 @@
-import OfferComposer from "../components/OfferComposer";
-import ListingComments from "../components/ListingComments";
-import {ReportButton} from "../components/CommunityActions";
-import { discoveryAPI } from "../services/community";
-import MarketplaceReportDialog from "../components/MarketplaceReportDialog";
-import { ListingCompareButton } from "../components/ListingComparisonSelection";
 import ListingValuation from "../components/ListingValuation";
+import { ListingCompareButton } from "../components/ListingComparisonSelection";
 import RelatedMarketplaceListings from "../components/RelatedMarketplaceListings";
-import { ArrowLeft, BadgeCheck, CalendarDays, Flag, Heart, MapPin, MessageCircle, Phone, Printer, ShieldCheck, Star } from "lucide-react";
+import MarketplaceSellerCard from "../components/MarketplaceSellerCard";
+import MarketplaceReportDialog from "../components/MarketplaceReportDialog";
+import { ArrowLeft, ArrowLeftRight, CalendarDays, Flag, Heart, MapPin, MessageCircle, Phone, Printer, ShieldCheck } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@ebike/shared-code/hooks";
@@ -15,7 +12,7 @@ import {
   marketplaceAPI,
   resolveMarketplaceMediaUrl,
   type MarketplaceListing,
-  type MarketplaceSellerReputation,
+  type MarketplaceSellerSummary,
 } from "../services/marketplace";
 
 const MarketplaceListingDetailPage = () => {
@@ -23,43 +20,39 @@ const MarketplaceListingDetailPage = () => {
   const navigate = useNavigate();
   const { user, isAuthenticated } = useAuth();
   const [listing, setListing] = useState<MarketplaceListing | null>(null);
+  const [sellerSummary, setSellerSummary] = useState<MarketplaceSellerSummary | null>(null);
+  const [summaryUnavailable, setSummaryUnavailable] = useState(false);
   const [error, setError] = useState("");
   const [offerOpen, setOfferOpen] = useState(false);
-  const [appointmentOpen, setAppointmentOpen] = useState(false);
-  const [appointmentDate, setAppointmentDate] = useState("");
-  const [appointmentLocation, setAppointmentLocation] = useState("");
-  const [appointmentNote, setAppointmentNote] = useState("");
-  const [appointmentStatus, setAppointmentStatus] = useState("");
-  const [appointmentSaving, setAppointmentSaving] = useState(false);
+  const [offerAmount, setOfferAmount] = useState("");
+  const [offerMessage, setOfferMessage] = useState("");
+  const [offerStatus, setOfferStatus] = useState("");
+  const [offerSaving, setOfferSaving] = useState(false);
   const [chatStatus, setChatStatus] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
   const [phoneVisible, setPhoneVisible] = useState(false);
   const [activeImage, setActiveImage] = useState(0);
   const [saved, setSaved] = useState(false);
-  const [reputation, setReputation] = useState<MarketplaceSellerReputation | null>(null);
-  const [reportOpen, setReportOpen] = useState(false);
   const [actionStatus, setActionStatus] = useState("");
+  const [reportOpen, setReportOpen] = useState(false);
   const [loanPercent, setLoanPercent] = useState(50);
   const [loanMonths, setLoanMonths] = useState(60);
   const [interestRate, setInterestRate] = useState(9);
   useEffect(() => {
     let active = true;
     setListing(null); setError(""); setActiveImage(0); setPhoneVisible(false);
-    setOfferOpen(false);
-    setAppointmentOpen(false); setAppointmentDate(""); setAppointmentLocation(""); setAppointmentNote(""); setAppointmentStatus("");
+    setSellerSummary(null); setSummaryUnavailable(false);
+    setOfferOpen(false); setOfferAmount(""); setOfferMessage(""); setOfferStatus("");
     setChatStatus(""); setActionStatus(""); setSaved(false);
+    setReportOpen(false);
     if (id) marketplaceAPI.detail(id)
       .then(value => { if (active) setListing(value); })
       .catch(() => { if (active) setError("Không thể tải tin đăng."); });
+    if (id) marketplaceAPI.sellerSummary(id)
+      .then(value => { if (active) setSellerSummary(value); })
+      .catch(() => { if (active) setSummaryUnavailable(true); });
     return () => { active = false; };
   }, [id]);
-  useEffect(() => {
-    let active = true;
-    if (listing?.sellerId) marketplaceAPI.sellerReputation(listing.sellerId)
-      .then(value => { if (active) setReputation(value); })
-      .catch(() => { if (active) setReputation(null); });
-    return () => { active = false; };
-  }, [listing?.sellerId]);
   useEffect(() => {
     let active = true;
     setSaved(false);
@@ -68,11 +61,6 @@ const MarketplaceListingDetailPage = () => {
       .catch(() => undefined);
     return () => { active = false; };
   }, [id, isAuthenticated]);
-  useEffect(() => {
-    if(listing&&isAuthenticated)void discoveryAPI.view(listing.publicId).catch(()=>undefined);
-    if (listing && ["PUBLISHED","RESERVED","SOLD","EXCHANGED"].includes(listing.status))
-      void marketplaceAPI.recordEngagement(listing.publicId,"VIEW").catch(()=>undefined);
-  }, [listing?.publicId, listing?.status, isAuthenticated]);
   if (error)
     return (
       <div className="grid min-h-screen place-items-center pt-24 text-red-600">
@@ -92,8 +80,6 @@ const MarketplaceListingDetailPage = () => {
       ? [listing.imageUrl]
       : [];
   const specs = [
-    ["Hãng xe", listing.brandName],
-    ["Dòng xe", listing.modelName],
     ["Năm sản xuất", listing.manufactureYear],
     ["Năm đăng ký", listing.registrationYear],
     [
@@ -126,7 +112,33 @@ const MarketplaceListingDetailPage = () => {
     ? `${listing.sellerPhone.slice(0, 6)}${"*".repeat(Math.max(4, listing.sellerPhone.length - 6))}`
     : "";
 
-  const openConversation = async () => {
+  const submitOffer = async (event: FormEvent) => {
+    event.preventDefault();
+    const amount = Number(offerAmount);
+    if (!amount || amount <= 0) return;
+    setOfferSaving(true);
+    setOfferStatus("");
+    try {
+      await marketplaceAPI.createOffer(listing.publicId, {
+        amount,
+        depositAmount: Math.round(amount * 0.1),
+        message: offerMessage,
+      });
+      setOfferStatus(
+        "Đề nghị đã được gửi. Tiền cọc dự kiến là 10% và chỉ thanh toán sau khi người bán chấp nhận.",
+      );
+    } catch (submitError) {
+      setOfferStatus(
+        submitError instanceof Error
+          ? submitError.message
+          : "Không thể gửi đề nghị lúc này.",
+      );
+    } finally {
+      setOfferSaving(false);
+    }
+  };
+
+  const openConversation = async (message?: string) => {
     if (!isAuthenticated) {
       navigate("/auth", { state: { from: `/listing/${listing.publicId}` } });
       return;
@@ -137,7 +149,7 @@ const MarketplaceListingDetailPage = () => {
       const conversation = await marketplaceAPI.openConversation(
         listing.publicId,
       );
-      void marketplaceAPI.recordEngagement(listing.publicId,"CONTACT").catch(()=>undefined);
+      if (message) await marketplaceAPI.sendMessage(conversation.publicId, message);
       navigate(`/messages?conversation=${encodeURIComponent(conversation.publicId)}`);
     } catch (conversationError) {
       setChatStatus(
@@ -149,29 +161,10 @@ const MarketplaceListingDetailPage = () => {
       setChatLoading(false);
     }
   };
-
-  const submitAppointment = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!appointmentDate || !appointmentLocation.trim()) return;
-    setAppointmentSaving(true);
-    setAppointmentStatus("");
-    try {
-      await marketplaceAPI.createAppointment(listing.publicId, {
-        scheduledAt: new Date(appointmentDate).toISOString(),
-        location: appointmentLocation,
-        note: appointmentNote,
-      });
-      setAppointmentStatus("Đã gửi yêu cầu đặt lịch. Người bán sẽ xác nhận trong trung tâm giao dịch.");
-      setAppointmentOpen(false);
-    } catch (appointmentError) {
-      setAppointmentStatus(appointmentError instanceof Error ? appointmentError.message : "Không thể đặt lịch lúc này.");
-    } finally {
-      setAppointmentSaving(false);
-    }
-  };
+  const sendQuickMessage = (message: string) => openConversation(message);
 
   return (
-    <main className="min-h-screen bg-[#fff8f5] px-5 pb-24 pt-32 sm:px-8 lg:px-12">
+    <main className="min-h-screen bg-[#faf7ff] px-5 pb-24 pt-32 sm:px-8 lg:px-12">
       <div className="mx-auto max-w-[1400px]">
         <Link
           to="/products"
@@ -180,13 +173,14 @@ const MarketplaceListingDetailPage = () => {
           <ArrowLeft size={17} />
           Quay lại marketplace
         </Link>
+        {listing.status === "PUBLISHED" && <div className="mb-5"><ListingCompareButton listing={listing} /></div>}
         {listing.status !== "PUBLISHED" && <div className="mb-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
           {listing.status === "PENDING_REVIEW" ? "Tin đang chờ kiểm duyệt và chưa hiển thị công khai." : listing.status === "REJECTED" ? "Tin cần chỉnh sửa trước khi gửi duyệt lại." : listing.status === "DRAFT" ? "Đây là bản nháp chưa gửi duyệt." : listing.status === "SUSPENDED" ? "Tin đã bị đình chỉ." : listing.status === "EXCHANGED" ? "Xe đã trao đổi." : listing.status === "SOLD" ? "Xe đã bán." : listing.status === "RESERVED" ? "Xe đang có giao dịch." : "Tin không còn hiển thị."}
           {listing.moderationNote && <p className="mt-2">{listing.moderationNote}</p>}
         </div>}
-        <div className="grid items-stretch gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,.9fr)]">
-          <div className="flex min-w-0 flex-col overflow-hidden rounded-[30px] bg-violet-50 p-3 shadow-[0_22px_70px_rgba(57,30,99,.13)]">
-            <div className="relative flex h-[min(65svh,560px)] min-h-[240px] items-center justify-center overflow-hidden rounded-[22px] bg-white lg:h-auto lg:min-h-[480px] lg:flex-1">
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,.9fr)]">
+          <div className="flex min-w-0 flex-col overflow-hidden rounded-[30px] bg-violet-50 p-3 shadow-[0_22px_70px_rgba(57,30,99,.13)] lg:sticky lg:top-28 lg:h-[min(620px,calc(100vh-9rem))]">
+            <div className="relative flex h-[min(65svh,560px)] min-h-[240px] items-center justify-center overflow-hidden rounded-[22px] bg-white lg:h-auto lg:min-h-0 lg:flex-1">
             {gallery[activeImage] ? (
               /\.(mp4|webm)$/i.test(gallery[activeImage]) ? (
                 <video
@@ -242,6 +236,7 @@ const MarketplaceListingDetailPage = () => {
               </div>
             ) : null}
           </div>
+          <div className="min-w-0 space-y-4">
           <aside className="min-w-0 rounded-[30px] border border-violet-100 bg-white p-5 shadow-[0_18px_55px_rgba(57,30,99,.09)] sm:p-7">
             <div className="flex items-center justify-between">
               <span className="rounded-full bg-violet-50 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-violet-700">
@@ -278,41 +273,24 @@ const MarketplaceListingDetailPage = () => {
             </p>
             <p className="mt-4 flex items-center gap-2 text-sm text-slate-500">
               <MapPin size={16} />
-              {[listing.addressText, listing.district, listing.province].filter(Boolean).join(", ")}
+              {listing.district ? `${listing.district}, ` : ""}
+              {listing.province}
             </p>
             <ListingValuation publicId={listing.publicId} price={listing.price} />
-            <div className="mt-5 flex items-center gap-3 border-y border-violet-50 py-4">
-              <span className="grid h-12 w-12 place-items-center rounded-full bg-[#171329] font-bold text-white">
-                {listing.sellerName.charAt(0)}
-              </span>
-              <div>
-                <Link to={`/seller/${listing.sellerId}`} className="font-bold text-violet-700 hover:underline">{listing.sellerName}</Link>
-                <p className={`flex items-center gap-1 text-xs ${listing.sellerVerified ? "text-emerald-600" : "text-slate-500"}`}>
-                  {listing.sellerVerified ? <BadgeCheck size={14} /> : null}
-                  {listing.sellerVerified ? "Tài khoản đã xác minh" : "Tài khoản chưa xác minh"}
-                </p>
-                {reputation ? <p className="mt-1 flex items-center gap-1 text-xs text-amber-600"><Star size={13} fill="currentColor" />{Number(reputation.summary.averageRating).toFixed(2)} / 5 · {reputation.summary.reviewCount} đánh giá</p> : null}
-                {!listing.sellerPhone ? (
-                  <p className="mt-1 text-xs text-slate-400">
-                    Người bán chưa cập nhật số điện thoại
-                  </p>
-                ) : null}
-              </div>
-            </div>
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <button
+            <div className={`mt-5 grid gap-3 ${isOwner || !listing.sellerPhone ? "grid-cols-1" : "sm:grid-cols-2"}`}>
+              {!isOwner && <button
                 onClick={() => void openConversation()}
-                disabled={chatLoading || isOwner}
-                className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-5 py-4 text-sm font-bold text-white shadow-lg shadow-violet-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={chatLoading}
+                className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-5 py-4 text-sm font-bold text-white shadow-lg shadow-violet-500/20 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <MessageCircle size={19} />
-                {isOwner ? "Bạn là người đăng tin" : chatLoading ? "Đang mở..." : "Trao đổi"}
-              </button>
+                {chatLoading ? "Đang mở..." : "Nhắn tin"}
+              </button>}
               {listing.sellerPhone ? (
                 <button
                   type="button"
-                  onClick={() => { if(!phoneVisible) void marketplaceAPI.recordEngagement(listing.publicId,"CONTACT").catch(()=>undefined); setPhoneVisible(value=>!value); }}
-                  className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-5 py-4 text-sm font-extrabold text-white shadow-lg shadow-violet-500/20 transition hover:brightness-105"
+                  onClick={() => setPhoneVisible((value) => !value)}
+                  className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-5 py-4 text-sm font-extrabold text-white shadow-lg shadow-violet-500/20 transition hover:brightness-110"
                   aria-label={phoneVisible ? "Ẩn số điện thoại" : "Hiện số điện thoại"}
                 >
                   <Phone size={19} />
@@ -320,56 +298,78 @@ const MarketplaceListingDetailPage = () => {
                 </button>
               ) : null}
             </div>
-            {chatStatus ? (
-              <p className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">
-                {chatStatus}
-              </p>
-            ) : null}
-            <button
-              disabled={isOwner || listing.status !== "PUBLISHED"}
+            {listing.status === "PUBLISHED" && <Link to={"/viewings?listing=" + listing.publicId}
+              className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-5 py-3 text-sm font-extrabold text-white shadow-lg shadow-violet-500/20 transition hover:brightness-110">
+              <CalendarDays size={19} />{isOwner ? "Quản lý lịch xem xe" : "Đặt lịch xem xe"}
+            </Link>}
+            {listing.listingType !== "EXCHANGE" && !isOwner && <button
+              disabled={listing.status !== "PUBLISHED"}
               onClick={() => {
                 setOfferOpen((value) => !value);
+                if (!offerAmount) setOfferAmount(String(listing.price));
               }}
               className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#171329] px-6 py-4 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ShieldCheck size={19} />
-              {isOwner ? "Không thể tự gửi đề nghị" : "Gửi đề nghị & đặt cọc"}
-            </button>
-            <button
-              type="button"
-              disabled={isOwner || listing.status !== "PUBLISHED"}
-              onClick={() => {
-                if (!isAuthenticated) { navigate("/auth", { state: { from: `/listing/${listing.publicId}` } }); return; }
-                setAppointmentOpen((value) => !value);
-              }}
-              className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-violet-200 bg-white px-6 py-4 font-bold text-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <CalendarDays size={19} />Đặt lịch xem xe
-            </button>
-            {appointmentStatus ? <p className="mt-3 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{appointmentStatus}</p> : null}
-            {appointmentOpen ? <form onSubmit={submitAppointment} className="mt-4 space-y-3 rounded-2xl border border-violet-100 bg-violet-50/60 p-4">
-              <label className="block text-xs font-bold uppercase tracking-wide text-violet-700">Ngày và giờ<input required type="datetime-local" value={appointmentDate} onChange={(event) => setAppointmentDate(event.target.value)} min={new Date(Date.now() + 3600000).toISOString().slice(0, 16)} className="mt-2 w-full rounded-xl border border-violet-100 bg-white px-4 py-3 text-sm text-slate-900" /></label>
-              <label className="block text-xs font-bold uppercase tracking-wide text-violet-700">Địa điểm xem xe<input required maxLength={500} value={appointmentLocation} onChange={(event) => setAppointmentLocation(event.target.value)} placeholder="Ví dụ: 12 Nguyễn Trãi, Quận 1" className="mt-2 w-full rounded-xl border border-violet-100 bg-white px-4 py-3 text-sm text-slate-900" /></label>
-              <textarea maxLength={2000} value={appointmentNote} onChange={(event) => setAppointmentNote(event.target.value)} rows={2} placeholder="Ghi chú cho người bán" className="w-full resize-none rounded-xl border border-violet-100 bg-white px-4 py-3 text-sm" />
-              <button disabled={appointmentSaving} className="w-full rounded-xl bg-violet-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-50">{appointmentSaving ? "Đang gửi..." : "Gửi yêu cầu đặt lịch"}</button>
-            </form> : null}
+              Gửi đề nghị & đặt cọc
+            </button>}
+            {listing.status === "PUBLISHED" && listing.exchangeAllowed && !isOwner && <Link to={`/exchanges?listing=${listing.publicId}`}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-violet-500 bg-violet-50 px-6 py-4 font-bold text-violet-800 hover:bg-violet-100">
+              <ArrowLeftRight size={19} />Đề nghị trao đổi xe
+            </Link>}
             {!isAuthenticated ? (
               <p className="mt-3 text-center text-sm text-violet-700">
                 Bạn cần đăng nhập để trao đổi hoặc gửi đề nghị.
               </p>
             ) : null}
-            {isOwner ? (
-              <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-700">
-                Đây là tin do bạn đăng. Hãy dùng tài khoản người mua khác để thử
-                gửi đề nghị.
-              </p>
+            {offerOpen ? (
+              <form
+                onSubmit={submitOffer}
+                className="mt-4 space-y-3 rounded-2xl border border-violet-100 bg-violet-50/60 p-4"
+              >
+                <label className="block text-xs font-bold uppercase tracking-wide text-violet-700">
+                  Mức giá đề nghị
+                  <input
+                    required
+                    min="1"
+                    type="number"
+                    value={offerAmount}
+                    onChange={(event) => setOfferAmount(event.target.value)}
+                    className="mt-2 w-full rounded-xl border border-violet-100 bg-white px-4 py-3 text-base text-slate-900 outline-none"
+                  />
+                </label>
+                <textarea
+                  value={offerMessage}
+                  onChange={(event) => setOfferMessage(event.target.value)}
+                  rows={3}
+                  placeholder="Lời nhắn cho người bán"
+                  className="w-full resize-none rounded-xl border border-violet-100 bg-white px-4 py-3 text-sm outline-none"
+                />
+                <p className="text-xs leading-5 text-slate-500">
+                  Tiền cọc dự kiến:{" "}
+                  {formatMarketplacePrice(
+                    Math.round((Number(offerAmount) || 0) * 0.1),
+                  )}
+                  . Chưa thu tiền ở bước này.
+                </p>
+                <button
+                  disabled={offerSaving}
+                  className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-4 py-3 text-sm font-bold text-white disabled:opacity-50"
+                >
+                  {offerSaving ? "Đang gửi..." : "Xác nhận đề nghị"}
+                </button>
+                {offerStatus ? (
+                  <p className="text-xs leading-5 text-violet-700">
+                    {offerStatus}
+                  </p>
+                ) : null}
+              </form>
             ) : null}
-            {offerOpen && <OfferComposer listingId={listing.publicId} price={listing.price} exchangeAllowed={listing.exchangeAllowed || listing.listingType !== "SALE"} exchangeOnly={listing.listingType === "EXCHANGE"} onSuccess={()=>navigate("/deals")} onCancel={()=>setOfferOpen(false)} />}
             <div className="mt-5 grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="flex items-center justify-center gap-2 rounded-xl border border-violet-100 px-3 py-3 text-sm font-bold text-slate-600"
+                className="flex items-center justify-center gap-2 rounded-xl border border-violet-100 px-3 py-3 text-sm font-bold text-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Printer size={16} />
                 In tin
@@ -377,12 +377,10 @@ const MarketplaceListingDetailPage = () => {
               <button
                 type="button"
                 onClick={() => {
-                  if (!isAuthenticated) {
-                    navigate("/auth", { state: { from: `/listing/${listing.publicId}` } });
-                    return;
-                  }
-                  setReportOpen(true);
+                  if (!isAuthenticated) navigate("/auth", { state: { from: `/listing/${listing.publicId}` } });
+                  else setReportOpen(true);
                 }}
+                disabled={isOwner}
                 className="flex items-center justify-center gap-2 rounded-xl border border-violet-100 px-3 py-3 text-sm font-bold text-slate-600"
               >
                 <Flag size={16} />
@@ -394,7 +392,20 @@ const MarketplaceListingDetailPage = () => {
                 {actionStatus}
               </p>
             ) : null}
+            {isAuthenticated && !isOwner && <Link to="/my-reports" className="mt-3 block text-center text-xs font-semibold text-violet-700 hover:underline">Báo cáo của tôi</Link>}
           </aside>
+          {reportOpen && <MarketplaceReportDialog listingId={listing.publicId} listingTitle={listing.title} onClose={() => setReportOpen(false)} />}
+          <MarketplaceSellerCard
+            key={listing.publicId}
+            listing={listing}
+            summary={sellerSummary}
+            summaryUnavailable={summaryUnavailable}
+            isOwner={isOwner}
+            sending={chatLoading}
+            error={chatStatus}
+            onSend={sendQuickMessage}
+          />
+          </div>
         </div>
         {specs.length ? (
           <section className="mt-10 rounded-[30px] border border-violet-100 bg-white p-8 sm:p-10">
@@ -500,10 +511,7 @@ const MarketplaceListingDetailPage = () => {
             </div>
           </div>
         </section>
-        <div className="mt-6 flex flex-wrap gap-3"><ListingCompareButton listing={listing} />{!isOwner&&<ReportButton type="USER" target={String(listing.sellerId)}/>}</div>
-        {reportOpen && isAuthenticated && <MarketplaceReportDialog listingId={listing.publicId} listingTitle={listing.title} onClose={() => setReportOpen(false)} />}
-        <ListingComments key={"comments-"+listing.publicId} listingId={listing.publicId} sellerId={listing.sellerId}/>
-        <RelatedMarketplaceListings key={"related-"+listing.publicId} listing={listing} />
+        <RelatedMarketplaceListings key={listing.publicId} listing={listing} />
       </div>
     </main>
   );

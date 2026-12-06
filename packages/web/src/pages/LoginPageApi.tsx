@@ -1,6 +1,6 @@
 import type { ChangeEvent, FormEvent } from "react";
 import { useState } from "react";
-import { NavLink, useNavigate, useLocation } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 import { ArrowRight, Eye, EyeOff, Lock, Mail, Zap, Sparkles, ArrowLeftRight, Search } from "lucide-react";
 import { useAuth } from "@ebike/shared-code/hooks";
 import "../styles/login-visual.css";
@@ -13,8 +13,6 @@ type LoginFormData = {
 
 const LoginPageApi = () => {
   const navigate = useNavigate();
-  const routeState = useLocation().state as {notice?:string;from?:string}|null;
-  const notice = routeState?.notice;
   const { login, isLoading } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -57,18 +55,17 @@ const LoginPageApi = () => {
     try {
       const result = await login({
         usernameOrEmail: formData.usernameOrEmail.trim(),
-        password: formData.password
+        password: formData.password,
+        rememberMe: formData.rememberMe
       }).unwrap();
 
-      const defaultPath = result.roles.includes("ADMIN")
+      navigate(
+        result.roles.includes("ADMIN")
           ? "/admin"
           : result.roles.includes("MANAGER")
             ? "/manager"
-            : "/customer/profile";
-      const from = routeState?.from;
-      const safeReturn = typeof from === "string" && /^\/(?![\/\\])/.test(from) && !from.includes("\\")
-        && !["/auth", "/forgot-password", "/signup"].includes(from.split(/[?#]/)[0]);
-      navigate(safeReturn ? from : defaultPath, { replace: true });
+            : "/profile"
+      );
     } catch (loginError) {
       const message =
         loginError instanceof Error ? loginError.message : "Đăng nhập thất bại. Vui lòng kiểm tra lại thông tin.";
@@ -112,12 +109,11 @@ const LoginPageApi = () => {
             </div>
             <h2 className="font-headline text-4xl font-bold tracking-tight text-foreground">Chào mừng quay lại</h2>
             <p className="mt-3 text-base leading-7 text-muted-foreground">
-              Nhập thông tin tài khoản để truy cập khu vực khách hàng hoặc dashboard quản trị.
+              Đăng nhập để khám phá, mua bán và trao đổi phương tiện cùng trợ lý AI của bạn.
             </p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">
-            {notice && <p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
             {error ? (
               <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
                 {error}
@@ -148,7 +144,7 @@ const LoginPageApi = () => {
                 <label htmlFor="password" className="mono-label block text-muted-foreground">
                   Mật khẩu
                 </label>
-                <button type="button" onClick={() => navigate("/forgot-password")} className="text-xs font-bold text-primary transition hover:text-primary-container">
+                <button type="button" className="text-xs font-bold text-primary transition hover:text-primary-container">
                   Quên mật khẩu?
                 </button>
               </div>

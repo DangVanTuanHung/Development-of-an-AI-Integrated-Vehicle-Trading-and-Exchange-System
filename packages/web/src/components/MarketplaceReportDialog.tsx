@@ -41,9 +41,13 @@ export default function MarketplaceReportDialog({ listingId, listingTitle, onClo
     if (saving || details.trim().length < 10) return;
     setSaving(true); setError("");
     try {
-      const reason = [listingReportReasonLabels[reasonCode], details.trim(), evidenceUrl.trim()].filter(Boolean).join("\n");
-      await marketplaceAPI.reportListing(listingId, reason);
-      setSubmitted(true);
+      const result = await marketplaceAPI.reportListing(listingId, {
+        reasonCode,
+        details: details.trim(),
+        evidenceUrl: evidenceUrl.trim() || undefined,
+      });
+      if (result.duplicate) setError("Bạn đã có báo cáo đang chờ xử lý cho tin này.");
+      else setSubmitted(true);
     } catch (failure: unknown) {
       const response = failure as { response?: { data?: { message?: string; detail?: string } } };
       setError(response.response?.data?.message || response.response?.data?.detail || "Không thể gửi báo cáo lúc này. Vui lòng thử lại.");
@@ -60,8 +64,8 @@ export default function MarketplaceReportDialog({ listingId, listingTitle, onClo
         : existing ? <div className="mt-6 rounded-2xl border border-violet-200 bg-violet-50 p-5 text-sm text-violet-900"><p className="font-extrabold">Tin này đã được bạn báo cáo</p><p className="mt-2">Báo cáo gửi ngày {new Date(existing.createdAt).toLocaleDateString("vi-VN")} đang chờ xử lý.</p><Link to="/my-reports" className="mt-4 inline-block font-bold underline">Xem trạng thái báo cáo →</Link></div>
         : <form onSubmit={submit} className="mt-6 space-y-4">
           <label className="block text-sm font-bold text-slate-800">Loại vi phạm <span className="text-pink-600">*</span><select ref={firstField} value={reasonCode} onChange={event => setReasonCode(event.target.value as ListingReportReason)} className="mt-2 w-full rounded-xl border border-violet-200 bg-white px-4 py-3 font-normal text-slate-900 outline-none focus:border-violet-500">{Object.entries(listingReportReasonLabels).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
-          <label className="block text-sm font-bold text-slate-800">Mô tả cụ thể <span className="text-pink-600">*</span><textarea required minLength={10} maxLength={1450} rows={5} value={details} onChange={event => setDetails(event.target.value)} placeholder="Nêu chi tiết nội dung sai lệch, dấu hiệu vi phạm và vị trí bạn phát hiện trong tin..." className="mt-2 w-full resize-y rounded-xl border border-violet-200 px-4 py-3 font-normal text-slate-900 outline-none focus:border-violet-500" /><span className="mt-1 block text-right text-xs font-normal text-slate-400">{details.length}/2000 ký tự · tối thiểu 10 ký tự</span></label>
-          <label className="block text-sm font-bold text-slate-800">Đường dẫn chứng cứ <span className="font-normal text-slate-400">(nếu có)</span><input type="url" maxLength={450} value={evidenceUrl} onChange={event => setEvidenceUrl(event.target.value)} placeholder="https://..." className="mt-2 w-full rounded-xl border border-violet-200 px-4 py-3 font-normal text-slate-900 outline-none focus:border-violet-500" /></label>
+          <label className="block text-sm font-bold text-slate-800">Mô tả cụ thể <span className="text-pink-600">*</span><textarea required minLength={10} maxLength={2000} rows={5} value={details} onChange={event => setDetails(event.target.value)} placeholder="Nêu chi tiết nội dung sai lệch, dấu hiệu vi phạm và vị trí bạn phát hiện trong tin..." className="mt-2 w-full resize-y rounded-xl border border-violet-200 px-4 py-3 font-normal text-slate-900 outline-none focus:border-violet-500" /><span className="mt-1 block text-right text-xs font-normal text-slate-400">{details.length}/2000 ký tự · tối thiểu 10 ký tự</span></label>
+          <label className="block text-sm font-bold text-slate-800">Đường dẫn chứng cứ <span className="font-normal text-slate-400">(nếu có)</span><input type="url" maxLength={1000} value={evidenceUrl} onChange={event => setEvidenceUrl(event.target.value)} placeholder="https://..." className="mt-2 w-full rounded-xl border border-violet-200 px-4 py-3 font-normal text-slate-900 outline-none focus:border-violet-500" /></label>
           <p className="rounded-xl bg-violet-50 px-4 py-3 text-xs leading-5 text-violet-900">Báo cáo được gửi cho admin và manager. Kết quả xử lý sẽ hiện tại mục Báo cáo của tôi.</p>
           {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
           <div className="flex flex-wrap justify-end gap-3"><button type="button" onClick={onClose} className="rounded-xl border border-violet-200 px-5 py-3 text-sm font-bold text-violet-700">Hủy</button><button disabled={saving || details.trim().length < 10} className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50"><Flag size={17} /> {saving ? "Đang gửi..." : "Gửi báo cáo"}</button></div>

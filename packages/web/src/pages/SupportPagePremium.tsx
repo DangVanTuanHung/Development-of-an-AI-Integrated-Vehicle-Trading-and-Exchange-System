@@ -3,7 +3,7 @@ import { Clock3, Headphones, Mail, Search, Send, ShieldCheck, TicketCheck } from
 import { supportAPI } from "@ebike/shared-code/api";
 import type { SupportTicket } from "@ebike/shared-code/types";
 import { useAuth } from "@ebike/shared-code/hooks";
-import TicketThread from "../components/TicketThread";
+import VehicleThumbnail from "../components/VehicleThumbnail";
 
 const faqs = [
   ["Đặt hàng", "Chọn xe, thêm vào giỏ và kiểm tra thông tin tại bước thanh toán."],
@@ -22,9 +22,10 @@ export default function SupportPagePremium() {
   const [sent, setSent] = useState<SupportTicket | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [reply, setReply] = useState<Record<number, string>>({});
   const [form, setForm] = useState({
     requesterName: user?.fullName ?? "", requesterEmail: user?.email ?? "",
-    category: "ORDER", subject: "", message: ""
+    category: "ORDER", subject: "", message: "", listingPublicId: ""
   });
 
   useEffect(() => {
@@ -46,9 +47,22 @@ export default function SupportPagePremium() {
       const ticket = await supportAPI.create(form);
       setSent(ticket);
       if (isAuthenticated) setTickets(current => [ticket, ...current]);
-      setForm(current => ({ ...current, subject: "", message: "" }));
+      setForm(current => ({ ...current, subject: "", message: "", listingPublicId: "" }));
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Không thể gửi yêu cầu.");
+    } finally { setBusy(false); }
+  };
+
+  const addInformation = async (ticket: SupportTicket) => {
+    const message = reply[ticket.id]?.trim() ?? "";
+    if (message.length < 10) { setError("Thông tin bổ sung cần ít nhất 10 ký tự."); return; }
+    try {
+      setBusy(true); setError("");
+      const updated = await supportAPI.reply(ticket.id, message);
+      setTickets(current => current.map(item => item.id === updated.id ? updated : item));
+      setReply(current => ({ ...current, [ticket.id]: "" }));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Không thể gửi thông tin bổ sung.");
     } finally { setBusy(false); }
   };
 
@@ -75,6 +89,7 @@ export default function SupportPagePremium() {
           <input required type="email" value={form.requesterEmail} onChange={event => setForm({ ...form, requesterEmail: event.target.value })} placeholder="Email *" className={field}/>
         </div>
         <select value={form.category} onChange={event => setForm({ ...form, category: event.target.value })} className={field}><option value="ORDER">Đơn hàng</option><option value="PAYMENT">Thanh toán</option><option value="DELIVERY">Giao hàng</option><option value="WARRANTY">Bảo hành / kỹ thuật</option><option value="ACCOUNT">Tài khoản</option><option value="MARKETPLACE">Mua bán xe</option><option value="GENERAL">Khác</option></select>
+        {form.category === "MARKETPLACE" && <label className="block text-sm font-semibold text-slate-700">Mã tin xe liên quan (nếu có)<input value={form.listingPublicId} onChange={event => setForm({ ...form, listingPublicId: event.target.value })} placeholder="Mã cuối đường dẫn /listing/..." className={field + " mt-2"}/></label>}
         <input required value={form.subject} onChange={event => setForm({ ...form, subject: event.target.value })} placeholder="Chủ đề *" className={field}/>
         <textarea required minLength={10} rows={6} value={form.message} onChange={event => setForm({ ...form, message: event.target.value })} placeholder="Mô tả chi tiết và mã đơn liên quan... *" className={field}/>
         <button disabled={busy} className="flex w-full justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-700 to-fuchsia-500 py-3.5 font-bold text-white disabled:opacity-50"><Send size={18}/>{busy ? "Đang gửi..." : "Gửi yêu cầu"}</button></form>
@@ -83,8 +98,11 @@ export default function SupportPagePremium() {
     {isAuthenticated && <article className="mt-8 rounded-[28px] bg-white p-7 shadow-sm"><div className="flex items-center justify-between"><h2 className="flex items-center gap-2 text-xl font-bold"><Clock3 className="text-violet-600"/>Yêu cầu của tôi</h2><button type="button" onClick={() => supportAPI.mine().then(setTickets).catch(() => setError("Không thể làm mới yêu cầu."))} className="text-sm font-semibold text-violet-700">Làm mới</button></div>
       <div className="mt-5 grid gap-3 md:grid-cols-2">{tickets.length ? tickets.map(ticket => <div key={ticket.id} className="rounded-2xl border p-5"><div className="flex justify-between gap-2"><b className="text-violet-700">{ticket.ticketCode}</b><span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-bold text-violet-700">{labels[ticket.status]}</span></div>
         <h3 className="mt-3 font-bold">{ticket.subject}</h3><p className="mt-2 whitespace-pre-wrap text-sm text-slate-500">{ticket.message}</p>
-        {ticket.staffNote && <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm"><b>Phản hồi:</b> {ticket.staffNote}</p>}
-        <TicketThread id={ticket.id} closed={ticket.status === "CLOSED"} />
+        {ticket.listingPublicId && (ticket.listingStatus === "PUBLISHED" ? <a href={`/listing/${ticket.listingPublicId}`} className="mt-3 flex items-center gap-3 rounded-xl border p-2 text-sm font-semibold text-violet-700"><VehicleThumbnail url={ticket.listingImageUrl} alt={ticket.listingTitle ?? "Xe liên quan"} className="h-16 w-24" />{ticket.listingTitle ?? "Xem xe liên quan"}</a> : <div className="mt-3 flex items-center gap-3 rounded-xl border p-2 text-sm text-slate-600"><VehicleThumbnail url={ticket.listingImageUrl} alt={ticket.listingTitle ?? "Xe liên quan"} className="h-16 w-24" />{ticket.listingTitle ?? "Xe liên quan"} · Tin chưa hiển thị công khai</div>)}
+        {ticket.customerReply && <p className="mt-3 rounded-xl bg-blue-50 p-3 text-sm"><b>Thông tin từ nhân viên:</b> {ticket.customerReply}</p>}
+        {ticket.resolutionNote && <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm"><b>Kết quả xử lý:</b> {ticket.resolutionNote}</p>}
+        {ticket.history?.length ? <details className="mt-3 text-sm"><summary className="cursor-pointer font-semibold text-violet-700">Lịch sử cập nhật</summary><div className="mt-2 space-y-2">{ticket.history.map((entry, index) => <p key={index} className="rounded-lg bg-slate-50 p-2"><b>{labels[entry.toStatus]}</b> · {new Date(entry.createdAt).toLocaleString("vi-VN")}{entry.note && <span className="block whitespace-pre-wrap">{entry.note}</span>}</p>)}</div></details> : null}
+        {["WAITING_CUSTOMER", "RESOLVED", "CLOSED"].includes(ticket.status) && <div className="mt-4"><label className="text-sm font-semibold">{ticket.status === "WAITING_CUSTOMER" ? "Bổ sung thông tin" : "Cần hỗ trợ tiếp? Gửi thông tin để mở lại yêu cầu"}<textarea value={reply[ticket.id] ?? ""} onChange={event => setReply(current => ({ ...current, [ticket.id]: event.target.value }))} minLength={10} maxLength={5000} rows={3} className={field + " mt-2"}/></label><button type="button" disabled={busy} onClick={() => void addInformation(ticket)} className="mt-2 rounded-lg bg-violet-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Gửi bổ sung</button></div>}
       </div>) : <p className="text-sm text-slate-500">Bạn chưa có yêu cầu nào.</p>}</div>
     </article>}
   </section></div>;

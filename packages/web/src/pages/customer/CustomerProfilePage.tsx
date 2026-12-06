@@ -4,8 +4,6 @@ import { authAPI, userAPI } from "@ebike/shared-code/api";
 import { useAuth } from "@ebike/shared-code/hooks";
 import type { UserAddressRequest, UserAddressResponse, UserProfileResponse } from "@ebike/shared-code/types";
 import { ArrowLeft, ArrowUpRight, CalendarDays, Camera, Check, CheckCircle2, CircleAlert, Eye, EyeOff, Home, KeyRound, LoaderCircle, LockKeyhole, LogOut, Mail, MapPin, Pencil, Phone, Plus, Save, ShieldCheck, Trash2, UserRound, Wallet, X } from "lucide-react";
-import AccountVerificationPanel from "../../components/AccountVerificationPanel";
-import { resolveMarketplaceMediaUrl } from "../../services/marketplace";
 import "../../styles/customer-account.css";
 
 const accountTabs = [{ id: "personal", label: "Thông tin cá nhân", hint: "Hồ sơ và liên hệ", icon: UserRound }, { id: "security", label: "Bảo mật", hint: "Mật khẩu đăng nhập", icon: ShieldCheck }, { id: "addresses", label: "Địa chỉ đã lưu", hint: "Địa chỉ giao hàng", icon: MapPin }] as const;
@@ -15,6 +13,7 @@ function PasswordField({ label, value, onChange, autoComplete, disabled }: { lab
   const [visible, setVisible] = useState(false);
   return <label className="account-field"><span>{label}</span><span className="account-input-icon account-password"><LockKeyhole size={17} /><input aria-label={label} type={visible ? "text" : "password"} value={value} autoComplete={autoComplete} required disabled={disabled} onChange={event => onChange(event.target.value)} /><button type="button" disabled={disabled} aria-label={(visible ? "Ẩn " : "Hiện ") + label.toLowerCase()} aria-pressed={visible} onClick={() => setVisible(current => !current)}>{visible ? <EyeOff size={18} /> : <Eye size={18} />}</button></span></label>;
 }
+import { resolveMarketplaceMediaUrl } from "../../services/marketplace";
 
 const CustomerProfilePage = () => {
   const navigate = useNavigate();
@@ -306,8 +305,8 @@ const CustomerProfilePage = () => {
       return;
     }
 
-    if (newPassword.length < 8 || newPassword !== confirmPassword) {
-      setPasswordError(newPassword.length < 8 ? "Mật khẩu mới cần ít nhất 6 ký tự." : "Mật khẩu xác nhận chưa khớp.");
+    if (newPassword.length < 6 || newPassword !== confirmPassword) {
+      setPasswordError(newPassword.length < 6 ? "Mật khẩu mới cần ít nhất 6 ký tự." : "Mật khẩu xác nhận chưa khớp.");
       setPasswordSaving(false); return;
     }
     try {
@@ -386,8 +385,7 @@ const CustomerProfilePage = () => {
             {addressesLoading ? <div className="account-empty" role="status"><LoaderCircle size={24} className="account-spin" /><p>Đang tải địa chỉ...</p></div> : addresses.length === 0 ? <div className="account-empty"><MapPin size={35} strokeWidth={1.5} /><h3>Bạn chưa lưu địa chỉ nào</h3><p>Thêm địa chỉ để thuận tiện khi nhận xe và thanh toán.</p>{!addressFormOpen && <button type="button" className="account-button account-button--secondary" onClick={() => { resetAddressForm(); setAddressFormOpen(true); }}><Plus size={17} />Thêm địa chỉ đầu tiên</button>}</div> : <div className="account-address-list">{addresses.map(address => <article className="account-address" key={address.id}><span className="account-address-icon"><Home size={21} /></span><div className="account-address-copy"><div className="account-address-title"><h3>{address.addressType === "BILLING" ? "Địa chỉ hóa đơn" : "Địa chỉ giao hàng"}</h3>{address.isDefault && <span><Check size={12} />Mặc định</span>}</div><p>{address.street}, {address.city}</p><small>{address.postalCode} · {address.country}</small><div className="account-address-actions"><button type="button" disabled={addressSaving || addressDeleting} onClick={() => handleEditAddress(address)}><Pencil size={14} />Chỉnh sửa</button><button type="button" disabled={addressDeleting || addressSaving} onClick={() => void handleAddressDelete(address.id)}><Trash2 size={14} />Xóa</button></div></div></article>)}</div>}
           </>}
         </section>}
-        {profile && <AccountVerificationPanel profile={profile} onVerified={setProfile} />}
-        <section className="account-shortcuts" aria-label="Lối tắt của bạn">{[{ label: "Tin của tôi", hint: "Quản lý xe đang bán", path: "/my-listings", icon: Home }, { label: "Lịch xem xe", hint: "Lịch hẹn và địa điểm", path: "/appointments", icon: CalendarDays }, { label: "Giao dịch", hint: "Thanh toán và bàn giao", path: "/deals", icon: Wallet }].map(({ label, hint, path, icon: Icon }) => <Link key={path} to={path}><span className="account-shortcut-icon"><Icon size={20} /></span><span><strong>{label}</strong><small>{hint}</small></span><ArrowUpRight size={15} /></Link>)}</section>
+        <section className="account-shortcuts" aria-label="Lối tắt của bạn">{[{ label: "Tin của tôi", hint: "Quản lý xe đang bán", path: "/my-listings", icon: Home }, { label: "Lịch xem xe", hint: "Lịch hẹn và địa điểm", path: "/viewings", icon: CalendarDays }, { label: "Giao dịch", hint: "Thanh toán và bàn giao", path: "/deals", icon: Wallet }].map(({ label, hint, path, icon: Icon }) => <Link key={path} to={path}><span className="account-shortcut-icon"><Icon size={20} /></span><span><strong>{label}</strong><small>{hint}</small></span><ArrowUpRight size={15} /></Link>)}</section>
       </div>
     </div>
   </div></main>;

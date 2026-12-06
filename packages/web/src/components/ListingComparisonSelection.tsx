@@ -2,26 +2,21 @@ import { createContext, type MouseEvent, type PropsWithChildren, useContext, use
 import { Check, GitCompareArrows, Plus, X } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { type MarketplaceListing, resolveMarketplaceMediaUrl } from "../services/marketplace";
-import { comparisonKey, readComparison } from "../services/community";
+import { comparisonUrl, isListingId } from "../services/listingComparison";
 import "../styles/listing-comparison.css";
 
 type SelectedListing = Pick<MarketplaceListing, "publicId" | "title" | "imageUrl">;
-const comparisonUrl = (ids: string[]) => "/compare-listings?ids=" + ids.join(",");
-const isListingId = (value: unknown): value is string => typeof value === "string" && /^[a-f\d-]{36}$/i.test(value);
 const storageKey = "motionx-listing-comparison-v1";
 function readSelection(): SelectedListing[] {
   try {
     const data: unknown = JSON.parse(localStorage.getItem(storageKey) || "[]");
     if (!Array.isArray(data)) return [];
     const seen = new Set<string>();
-    const entries: SelectedListing[] = data.filter((item): item is SelectedListing => {
+    return data.filter((item): item is SelectedListing => {
       if (!item || !isListingId(item.publicId) || typeof item.title !== "string" || seen.has(item.publicId)) return false;
       seen.add(item.publicId);
       return item.imageUrl == null || typeof item.imageUrl === "string";
     }).slice(0, 3);
-    return readComparison().filter(isListingId).map(publicId =>
-      entries.find(item => item.publicId === publicId) ?? { publicId, title: "Tin xe đã chọn" }
-    );
   } catch { return []; }
 }
 const SelectionContext = createContext<{
@@ -36,7 +31,7 @@ export function ListingComparisonProvider({ children }: PropsWithChildren) {
   const replace = (items: SelectedListing[]) => {
     const next = items.slice(0, 3).map(({ publicId, title, imageUrl }) => ({ publicId, title, imageUrl }));
     setSelected(next); setMessage("");
-    try { localStorage.setItem(comparisonKey, JSON.stringify(next.map(item => item.publicId))); localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* Selection still works in this tab. */ }
+    try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* Selection still works in this tab. */ }
   };
   const remove = (id: string) => replace(selected.filter(item => item.publicId !== id));
   const toggle = (listing: SelectedListing) => {

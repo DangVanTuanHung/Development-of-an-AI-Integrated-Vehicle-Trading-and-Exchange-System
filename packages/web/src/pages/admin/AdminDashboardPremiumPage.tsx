@@ -3,6 +3,7 @@ import { Activity, Headphones, LockKeyhole, RefreshCw, ShieldCheck, Users } from
 import { Link } from "react-router-dom";
 import { adminAPI, supportAPI } from "@ebike/shared-code/api";
 import type { AdminOverview, SupportTicket } from "@ebike/shared-code/types";
+import VehicleThumbnail from "../../components/VehicleThumbnail";
 
 export default function AdminDashboardPremiumPage() {
   const [data, setData] = useState<AdminOverview | null>(null);
@@ -74,9 +75,11 @@ export default function AdminDashboardPremiumPage() {
             {pendingTickets.slice(0, 4).map((ticket) => (
               <Link key={ticket.id} to={`/admin/support?ticket=${ticket.id}`} className="block rounded-lg bg-slate-50 p-4 transition hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">
                 <div className="flex items-start justify-between gap-3">
+                  {ticket.listingPublicId && <VehicleThumbnail url={ticket.listingImageUrl} alt={ticket.listingTitle ?? "Xe liên quan"} className="h-16 w-20" />}
                   <div>
                     <p className="font-semibold">{ticket.subject}</p>
                     <p className="mt-1 text-xs text-slate-500">{ticket.ticketCode} · {ticket.requesterName}</p>
+                    {ticket.listingTitle && <p className="mt-1 text-xs text-violet-700">Xe: {ticket.listingTitle}</p>}
                   </div>
                   <span className="text-xs font-semibold text-blue-700">{ticket.status}</span>
                 </div>
