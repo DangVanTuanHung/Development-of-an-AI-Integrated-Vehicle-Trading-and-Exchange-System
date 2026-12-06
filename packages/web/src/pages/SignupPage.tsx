@@ -4,6 +4,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { ArrowRight, Eye, EyeOff, Info, Lock, Mail, ShieldCheck, User, Zap } from "lucide-react";
 import { authAPI } from "@ebike/shared-code/api";
 import { useAuth } from "@ebike/shared-code/hooks";
+import "../styles/signup-visual.css";
 
 type SignupFormData = {
   username: string;
@@ -99,15 +100,15 @@ const SignupPage = () => {
 
   return (
     <div className="auth-modern flex min-h-screen bg-surface">
-      <aside className="relative hidden w-1/2 overflow-hidden bg-primary lg:flex lg:items-end">
+      <aside className="signup-showcase relative hidden w-1/2 overflow-hidden lg:flex lg:items-end">
         <img
-          src="https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?auto=format&fit=crop&q=80&w=2000"
-          alt="Hạ tầng xe điện MOTIONX"
-          className="absolute inset-0 h-full w-full object-cover opacity-60 mix-blend-overlay"
-          referrerPolicy="no-referrer"
+          src="/images/motionx-login-vehicles.png"
+          alt="Ô tô, xe máy và xe đạp điện trong showroom MOTIONX"
+          className="signup-showcase__image"
+          fetchPriority="high"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-primary/95 via-primary/50 to-transparent" />
-        <div className="relative z-10 p-12 text-white">
+        <div className="signup-showcase__shade" />
+        <div className="signup-showcase__content relative z-10 p-12 text-white">
           <div className="mb-8 flex items-center gap-3">
             <Zap className="h-8 w-8 fill-white" />
             <span className="font-headline text-2xl font-bold tracking-tight">MOTIONX Membership</span>
