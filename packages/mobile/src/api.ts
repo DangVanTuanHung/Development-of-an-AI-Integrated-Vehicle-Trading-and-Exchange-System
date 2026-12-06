@@ -1,10 +1,16 @@
+import Constants from "expo-constants";
 import { fetch as expoFetch } from "expo/fetch";
 import { File } from "expo-file-system";
 import { Platform } from "react-native";
 import { navigationChanged } from "./navigationEvents";
 
-import { apiBase, webOrigin } from "./config";
-export { webOrigin } from "./config";
+const fallback = "https://motionx-vehicle-marketplace.vercel.app";
+export const webOrigin = (() => {
+  const host = Constants.expoConfig?.hostUri?.split(":")[0];
+  const local = __DEV__ && host && !["localhost", "127.0.0.1"].includes(host) ? `http://${host}:5173` : fallback;
+  try { return new URL(process.env.EXPO_PUBLIC_WEB_URL?.trim() || Constants.expoConfig?.extra?.webUrl || local).origin; }
+  catch { return fallback; }
+})();
 
 export type Listing = {
   publicId: string; sellerId: number; sellerName: string; sellerPhone?: string;
@@ -22,7 +28,7 @@ export type Message = { publicId: string; senderId: number; senderName: string; 
 export type Profile = { userId: number; username: string; firstName?: string; lastName?: string; email: string; phoneNumber?: string; avatarUrl?: string | null; verified?: boolean; roles: string[] };
 export type Product = { id: number; name: string; slug: string; description: string; price: number; discountPrice?: number; images: string[]; category?: { name: string }; rating?: number };
 
-export const mediaUrl = (value?: string) => value ? new URL(value, new URL(apiBase).origin).toString() : undefined;
+export const mediaUrl = (value?: string) => value ? new URL(value, webOrigin).toString() : undefined;
 export const priceText = (value: number) => `${Math.round(value || 0).toLocaleString("vi-VN")} ₫`;
 
 export class ApiError extends Error { constructor(message: string, public status: number) { super(message); } }
@@ -43,7 +49,7 @@ const unavailable = "Không kết nối được với máy chủ MOTIONX. Hãy 
 
 async function verifyAuthServer(signal: AbortSignal) {
   try {
-    const response = await expoFetch(`${apiBase}/health/ready`, {
+    const response = await expoFetch(`${webOrigin}/api/v1/health/ready`, {
       signal, credentials: "omit", redirect: "error",
     });
     const health = response.ok ? await response.json() : null;
@@ -64,13 +70,13 @@ export async function request<T>(path: string, token?: string | null, options: {
   try {
     const sendsCredentials = path === "/auth/login/enhanced" || path === "/auth/register";
     if (sendsCredentials) await verifyAuthServer(controller.signal);
-    const response = await expoFetch(`${apiBase}${path}`, {
+    const response = await expoFetch(`${webOrigin}/api/v1${path}`, {
       method: options.method || (options.body || options.form ? "POST" : "GET"),
       headers,
       body: options.form || (options.body === undefined ? undefined : JSON.stringify(options.body)),
       signal: controller.signal,
       credentials: "omit",
-      ...(sendsCredentials || token ? { redirect: "error" as const } : {}),
+      ...(sendsCredentials ? { redirect: "error" as const } : {}),
     });
     const raw = await response.text();
     let value: unknown;

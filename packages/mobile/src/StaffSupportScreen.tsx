@@ -33,7 +33,9 @@ export default function StaffSupportScreen({ token, scope }: { token: string; sc
     if (["RESOLVED", "CLOSED"].includes(draft.status) && draft.status !== item.status && draft.resolutionNote.trim().length < 10) { setError("Ghi rõ kết quả xử lý, ít nhất 10 ký tự."); return; }
     setBusy(true); setError("");
     try { await request(`/${scope}/support-tickets/${item.id}`, token, { method: "PATCH", body: {
-      status: draft.status, priority: draft.priority, staffNote: [draft.staffNote, draft.customerReply, draft.resolutionNote].filter(Boolean).join("\n\n"),
+      status: draft.status, priority: draft.priority, staffNote: draft.staffNote,
+      customerReply: draft.status === "WAITING_CUSTOMER" ? draft.customerReply : null,
+      resolutionNote: ["RESOLVED", "CLOSED"].includes(draft.status) ? draft.resolutionNote : null,
     } }); setSelected(null); setDraft(null); await load(); }
     catch (cause) { setError(errorMessage(cause)); } finally { setBusy(false); }
   };
@@ -55,7 +57,7 @@ export default function StaffSupportScreen({ token, scope }: { token: string; sc
       {selected === item.id && draft ? <View style={s.editor}>
         <Choices label="Chuyển trạng thái" value={draft.status} options={[item.status, ...(next[item.status] || [])].map(value => ({ value, label: statusNames[value] || value }))} onChange={status => setDraft({ ...draft, status })} />
         <Choices label="Mức ưu tiên" value={draft.priority} options={Object.entries(priorityNames).map(([value, label]) => ({ value, label }))} onChange={priority => setDraft({ ...draft, priority })} />
-        <Input label="Ghi chú xử lý" value={draft.staffNote} onChangeText={staffNote => setDraft({ ...draft, staffNote })} multiline maxLength={5000} />
+        <Input label="Ghi chú nội bộ" value={draft.staffNote} onChangeText={staffNote => setDraft({ ...draft, staffNote })} multiline maxLength={5000} />
         {draft.status === "WAITING_CUSTOMER" ? <Input label="Trả lời khách hàng" value={draft.customerReply} onChangeText={customerReply => setDraft({ ...draft, customerReply })} multiline maxLength={5000} /> : null}
         {["RESOLVED", "CLOSED"].includes(draft.status) ? <Input label="Kết quả xử lý" value={draft.resolutionNote} onChangeText={resolutionNote => setDraft({ ...draft, resolutionNote })} multiline maxLength={5000} /> : null}
         <Action title={busy ? "Đang lưu..." : "Lưu xử lý"} disabled={busy} onPress={() => void save(item)} />

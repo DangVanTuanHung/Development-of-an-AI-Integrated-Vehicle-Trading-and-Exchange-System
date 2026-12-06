@@ -1,7 +1,7 @@
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Category, Listing } from "./api";
 import { mediaUrl, priceText } from "./api";
-import { metricAdvantage, type Metric, type Recommendation } from "../../shared-code/src/utils/comparisonInsights";
+import { metricAdvantage, type Metric, type Recommendation } from "./comparisonInsights";
 import Icon from "./Icon";
 import { Action, ui } from "./ui";
 

@@ -1,18 +1,24 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { clearToken, loadToken, storeToken } from "./session";
+import * as SecureStore from "expo-secure-store";
 import { ActivityIndicator, Alert, AppState, BackHandler, Image, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Navigation from "../Navigation";
 import useNavigationCounts from "./useNavigationCounts";
 import { badgeText } from "../../shared-code/src/utils/navigationCounts";
 import { ApiError, Category, Listing, Profile, mediaUrl, priceText, request } from "./api";
 import ComparisonScreen from "./ComparisonScreen";
+import ChatbotScreen, { type AdvisorMessage } from "./ChatbotScreen";
+import SellScreen from "./SellScreen";
+import ViewingsScreen from "./ViewingsScreen";
 import HomeScreen from "./HomeScreen";
+import { InboxScreen, ConversationScreen } from "./MessagesScreen";
 import Icon from "./Icon";
 import BackButton from "./BackButton";
 import AuthScreen, { type AuthValues } from "./AuthScreen";
 import AccountScreen from "./AccountScreen";
 import MarketplaceMenu from "./MarketplaceMenu";
+import ExchangesScreen from "./ExchangesScreen";
 import DealsScreen from "./DealsScreen";
+import NotificationsScreen from "./NotificationsScreen";
 import SupportScreen from "./SupportScreen";
 import ListingReport from "./ListingReport";
 import MediaPreview from "./MediaPreview";
@@ -61,7 +67,11 @@ export default function NativeApp() {
   const [accountNotice, setAccountNotice] = useState("");
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileRefresh, setProfileRefresh] = useState(0);
+  const [offerAmount, setOfferAmount] = useState("");
+  const [offerMessage, setOfferMessage] = useState("");
   const [comparisonItems, setComparisonItems] = useState<Listing[]>([]);
+  const [advisorMessages, setAdvisorMessages] = useState<AdvisorMessage[]>([]);
+  const [chatId, setChatId] = useState(() => `mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const pendingRoute = useRef<Route | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
@@ -74,6 +84,8 @@ export default function NativeApp() {
     if (previousToken.current === token) return;
     previousToken.current = token;
     setProfile(null);
+    setAdvisorMessages([]);
+    setChatId(`mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     setComparisonItems([]);
     setFavoriteIds(new Set());
   }, [token]);
@@ -115,10 +127,10 @@ export default function NativeApp() {
     if (path === "/support") return go({ name: "support" });
     if (path === "/chatbot") return go({ name: "chatbot" });
     go({ name: "web", path, title });
-  }, [go, requireAuth, reset, token]);
+  }, [go, requireAuth, reset]);
 
   useEffect(() => {
-    loadToken().then(value => { setToken(value); setReady(true); }).catch(() => setReady(true));
+    SecureStore.getItemAsync("motionx.mobile.token").then(value => { setToken(value); setReady(true); }).catch(() => setReady(true));
   }, []);
   useEffect(() => {
     if (!token) { setProfile(null); setProfileLoading(false); return; }
@@ -129,7 +141,7 @@ export default function NativeApp() {
       setProfile(value); setFirstName(value.firstName || ""); setLastName(value.lastName || ""); setPhone(value.phoneNumber || "");
     }).catch(cause => {
       if (!active) return;
-      if (cause instanceof ApiError && cause.status === 401) { void clearToken(); setToken(null); }
+      if (cause instanceof ApiError && cause.status === 401) { void SecureStore.deleteItemAsync("motionx.mobile.token"); setToken(null); }
       else setError(cause instanceof Error ? cause.message : "Không tải được hồ sơ.");
     }).finally(() => { if (active) setProfileLoading(false); });
     return () => { active = false; };
@@ -171,7 +183,7 @@ export default function NativeApp() {
     void load();
     return () => { active = false; };
   }, [route.name, route.id, refresh, ready, token]);
-  useEffect(() => { const listener = BackHandler.addEventListener("hardwareBackPress", () => { if (stack.length > 1) { back(); return true; } return false; }); return () => listener.remove(); }, [route.name, stack.length, back]);
+  useEffect(() => { const listener = BackHandler.addEventListener("hardwareBackPress", () => { if (route.name === "web") return false; if (stack.length > 1) { back(); return true; } return false; }); return () => listener.remove(); }, [route.name, stack.length, back]);
   const reload = () => setRefresh(value => value + 1);
   const run = async (action: () => Promise<void>) => { setBusy(true); setError(""); try { await action(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Thao tác không thành công."); } finally { setBusy(false); } };
 
@@ -180,16 +192,26 @@ export default function NativeApp() {
       ? await request<{ token: string }>("/auth/register", null, { body: { username: values.username, email: values.email, password: values.password, firstName: values.firstName, lastName: values.lastName } })
       : await request<{ token: string }>("/auth/login/enhanced", null, { body: { usernameOrEmail: values.username, password: values.password } });
     if (!result?.token) throw new Error("Chưa nhận được phiên đăng nhập. Hãy thử đăng nhập lại.");
-    await storeToken(result.token);
+    await SecureStore.setItemAsync("motionx.mobile.token", result.token);
     setAccountNotice(values.register ? "Tạo tài khoản thành công. Chào mừng bạn đến với MOTIONX!" : "Đăng nhập thành công. Chào mừng bạn trở lại!");
     setToken(result.token); setRegisterMode(false);
     const destination = pendingRoute.current || { name: "profile" as const };
     pendingRoute.current = null; reset(destination);
   });
-  const signOut = () => void run(async () => { setAccountNotice(""); setRegisterMode(false); await clearToken(); setToken(null); setProfile(null); setFavoriteIds(new Set()); setComparisonItems([]); setListings([]); reset(root); });
+  const signOut = () => void run(async () => { setAccountNotice(""); setRegisterMode(false); await SecureStore.deleteItemAsync("motionx.mobile.token"); setToken(null); setProfile(null); setFavoriteIds(new Set()); setComparisonItems([]); setAdvisorMessages([]); setChatId(`mobile-${Date.now()}`); setListings([]); reset(root); });
   const toggleFavorite = (id: string) => {
     if (!token) return go({ name: "auth" });
     void run(async () => { const result = await request<{ saved: boolean }>(`/marketplace/listings/${id}/favorite`, token, { method: "POST" }); setFavoriteIds(current => { const next = new Set(current); result.saved ? next.add(id) : next.delete(id); return next; }); if (route.name === "favorites") reload(); });
+  };
+  const startConversation = () => {
+    if (!detail) return;
+    if (!token) return go({ name: "auth" });
+    void run(async () => { const result = await request<{ publicId: string }>(`/marketplace/listings/${detail.publicId}/conversation`, token, { method: "POST" }); go({ name: "thread", id: result.publicId, title: detail.sellerName }); });
+  };
+  const sendOffer = () => {
+    if (!detail) return;
+    if (!token) return go({ name: "auth" });
+    void run(async () => { const amount = Number(offerAmount); if (!Number.isFinite(amount) || amount <= 0) throw new Error("Nhập giá đề nghị hợp lệ."); await request(`/marketplace/listings/${detail.publicId}/offers`, token, { body: { amount, depositAmount: Math.round(amount * .1), message: offerMessage.trim() } }); setOfferAmount(""); setOfferMessage(""); Alert.alert("Đã gửi đề nghị", "Người bán sẽ nhận được đề nghị của bạn."); });
   };
   const addComparison = (item: Listing) => { if (comparisonItems.length >= 3 && !comparisonItems.some(value => value.publicId === item.publicId)) { Alert.alert("Tối đa 3 xe", "Bỏ một xe trong bảng so sánh để thêm xe khác."); return; } setComparisonItems(current => current.some(value => value.publicId === item.publicId) ? current.filter(value => value.publicId !== item.publicId) : [...current, item]); };
 
@@ -199,10 +221,7 @@ export default function NativeApp() {
   </Pressable>;
 
   if (!ready) return <View style={styles.center}><ActivityIndicator color={purple} size="large" /></View>;
-  if (route.name === "web") return <View style={styles.container}>
-    <View style={styles.webHeader}><BackButton onPress={back} /><Text style={styles.webTitle} numberOfLines={1}>{route.title}</Text></View>
-    <Navigation key={route.path} initialPath={route.path} />
-  </View>;
+  if (route.name === "web") return <View style={{ flex: 1 }}><View style={styles.webHeader}><BackButton onPress={back} /><Text style={styles.webTitle} numberOfLines={1}>{route.title}</Text></View><Navigation initialPath={route.path} sessionToken={token} onTokenChange={value => { if (value === token) return; setToken(value); if (value) void SecureStore.setItemAsync("motionx.mobile.token", value); else void SecureStore.deleteItemAsync("motionx.mobile.token"); }} onNativeNavigate={path => { const pathname = path.split("?")[0]; if (["/", "/products", "/models", "/favorites", "/my-listings", "/profile", "/sell", "/messages", "/compare-listings", "/viewings", "/exchanges", "/deals", "/notifications", "/support", "/chatbot"].includes(pathname) || pathname.startsWith("/listing/") || pathname.startsWith("/sell/") || pathname.startsWith("/admin") || pathname.startsWith("/manager")) { openPath(path, "MOTIONX"); return true; } return false; }} onExit={back} hideTabs /></View>;
 
   const ownDetail = route.name === "detail" && (["mine", "staff"].includes(route.path || "") || detail?.sellerId === profile?.userId);
   let content: ReactNode;
@@ -214,32 +233,37 @@ export default function NativeApp() {
     content = <Page refreshing={false} onRefresh={reload}>{detail && detail.publicId === route.id ? <>
       <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>{(detail.images?.length ? detail.images : detail.imageUrl ? [detail.imageUrl] : []).map((url, index) => <MediaPreview key={`${url}-${index}`} uri={url} style={styles.heroImage} />)}</ScrollView>
       <Text style={styles.detailTitle}>{detail.title}</Text><Text style={styles.detailPrice}>{priceText(detail.price)}</Text><Text style={styles.muted}>{detail.province}{detail.district ? `, ${detail.district}` : ""} · {detail.condition}</Text>
-      {ownDetail ? <><Text style={styles.muted}>{route.path === "staff" ? "Bản xem trước để kiểm tra nội dung và hình ảnh tin đăng." : "Đây là bản xem trước tin của bạn. Bạn có thể sửa tin trong mục Tin của tôi."}</Text>{route.path !== "staff" && ["DRAFT", "REJECTED", "PUBLISHED", "PENDING_REVIEW"].includes(detail.status) ? <Button label="Sửa tin này" onPress={() => go({ name: "sell", id: detail.publicId })} /> : null}</> : <View style={styles.actions}><Button label={favoriteIds.has(detail.publicId) ? "♥ Đã lưu" : "♡ Yêu thích"} outline onPress={() => toggleFavorite(detail.publicId)} /><Button label="Nhắn tin" onPress={() => go({ name: "web", path: `/listing/${detail.publicId}`, title: "Liên hệ người bán" })} /></View>}
+      {ownDetail ? <><Text style={styles.muted}>{route.path === "staff" ? "Bản xem trước để kiểm tra nội dung và hình ảnh tin đăng." : "Đây là bản xem trước tin của bạn. Bạn có thể sửa tin trong mục Tin của tôi."}</Text>{route.path !== "staff" && ["DRAFT", "REJECTED", "PUBLISHED", "PENDING_REVIEW"].includes(detail.status) ? <Button label="Sửa tin này" onPress={() => go({ name: "sell", id: detail.publicId })} /> : null}</> : <View style={styles.actions}><Button label={favoriteIds.has(detail.publicId) ? "♥ Đã lưu" : "♡ Yêu thích"} outline onPress={() => toggleFavorite(detail.publicId)} /><Button label="Nhắn tin" onPress={startConversation} /></View>}
       <Button label={comparisonItems.some(item => item.publicId === detail.publicId) ? "Bỏ khỏi so sánh" : `Thêm vào so sánh (${comparisonItems.length}/3)`} disabled={!comparisonItems.some(item => item.publicId === detail.publicId) && comparisonItems.length >= 3} outline onPress={() => addComparison(detail)} /><Button label="Mở bảng so sánh xe" outline onPress={() => go({ name: "compare" })} />
       <Text style={styles.section}>Thông tin xe</Text><Text style={styles.body}>{detail.description}</Text>
       <Text style={styles.muted}>Người bán: {detail.sellerName}</Text>{detail.manufactureYear ? <Text style={styles.muted}>Năm sản xuất: {detail.manufactureYear}</Text> : null}{detail.mileageKm != null ? <Text style={styles.muted}>Số km: {detail.mileageKm.toLocaleString("vi-VN")}</Text> : null}
       {!ownDetail ? <>
         {detail.sellerPhone ? <Button label="Gọi người bán" outline onPress={() => void Linking.openURL(`tel:${detail.sellerPhone}`)} /> : null}
-        <Button label="Mở đề nghị mua trên Web" onPress={() => go({ name: "web", path: `/listing/${detail.publicId}`, title: "Đề nghị mua" })} />
+        <Text style={styles.section}>Đề nghị mua</Text><Field label="Giá đề nghị (VND)" value={offerAmount} onChangeText={setOfferAmount} keyboardType="numeric" /><Field label="Lời nhắn" value={offerMessage} onChangeText={setOfferMessage} multiline /><Button label="Gửi đề nghị" disabled={busy} onPress={sendOffer} />
         <View style={styles.actions}><Button label="Xem người bán" outline onPress={() => go({ name: "web", path: `/seller/${detail.sellerId}`, title: "Người bán" })} /><Button label="Báo cáo tin" outline onPress={() => { if (!token) requireAuth({ name: "detail", id: detail.publicId }); else setReportOpen(true); }} /></View>{token ? <ListingReport id={detail.publicId} token={token} open={reportOpen} onClose={() => setReportOpen(false)} /> : null}
-        <Button label="Đặt lịch xem xe" outline onPress={() => go({ name: "web", path: `/listing/${detail.publicId}`, title: "Đặt lịch xem xe" })} /><Button label="Hỏi AI về xe này" outline onPress={() => go({ name: "chatbot", id: detail.publicId })} />{detail.exchangeAllowed ? <Button label="Đề nghị trao đổi xe" outline onPress={() => go({ name: "web", path: `/listing/${detail.publicId}`, title: "Đề nghị trao đổi xe" })} /> : null}
+        <Button label="Đặt lịch xem xe" outline onPress={() => requireAuth({ name: "viewings", id: detail.publicId })} /><Button label="Hỏi AI về xe này" outline onPress={() => go({ name: "chatbot", id: detail.publicId })} />{detail.exchangeAllowed ? <Button label="Đề nghị trao đổi xe" outline onPress={() => requireAuth({ name: "exchanges", id: detail.publicId })} /> : null}
       </> : null}
     </> : <ActivityIndicator color={purple} />}<Notice text={error} /></Page>;
   } else if (route.name === "auth") {
     content = <AuthScreen registerMode={registerMode} busy={busy} error={error} onModeChange={value => { setRegisterMode(value); setError(""); }} onSubmit={signIn} />;
+  } else if (route.name === "messages") {
+    content = token ? <InboxScreen token={token} onOpen={(id, title) => go({ name: "thread", id, title })} /> : <Page><Button label="Đăng nhập để nhắn tin" onPress={() => requireAuth(route)} /></Page>;
+  } else if (route.name === "thread") {
+    content = token && route.id ? <ConversationScreen key={route.id} token={token} userId={profile?.userId} conversationId={route.id} title={route.title} onListing={id => go({ name: "detail", id })} /> : <Page><Button label="Đăng nhập để nhắn tin" onPress={() => requireAuth(route)} /></Page>;
+  } else if (route.name === "sell") {
+    content = token ? <SellScreen key={route.id || "new"} token={token} editId={route.id} userId={profile?.userId} onDone={() => reset({ name: "mine" })} /> : <Page><Button label="Đăng nhập để đăng tin" onPress={() => requireAuth(route)} /></Page>;
   } else if (route.name === "compare") {
     content = <ComparisonScreen token={token} selected={comparisonItems} onSelect={setComparisonItems} onDetail={id => go({ name: "detail", id })} />;
+  } else if (route.name === "chatbot") {
+    content = <ChatbotScreen token={token} listingId={route.id} chatId={chatId} onChatId={setChatId} messages={advisorMessages} onMessages={setAdvisorMessages} onOpen={openPath} onBack={() => { if (stack.length > 1) back(); else reset(root); }} />;
+  } else if (route.name === "viewings") {
+    content = token ? <ViewingsScreen key={(route.path || "") + (route.id || "")} token={token} listingId={route.id} requestId={route.path} userId={profile?.userId} onChat={id => go({ name: "thread", id })} onDetail={id => go({ name: "detail", id })} /> : <Page><Button label="Đăng nhập để xem lịch" onPress={() => requireAuth(route)} /></Page>;
+  } else if (route.name === "exchanges") {
+    content = token ? <ExchangesScreen key={(route.path || "") + (route.id || "")} token={token} listingId={route.id} requestId={route.path} userId={profile?.userId} onOpen={openPath} /> : <Page><Button label="Đăng nhập để trao đổi xe" onPress={() => requireAuth(route)} /></Page>;
   } else if (route.name === "deals") {
-    content = token ? <DealsScreen token={token} onOpen={path => go({ name: "web", path, title: "Giao dịch" })} onListing={id => go({ name: "detail", id })} /> : <Page><Button label="Đăng nhập để xem giao dịch" onPress={() => requireAuth(route)} /></Page>;
-  } else if (["messages", "thread", "sell", "chatbot", "viewings", "exchanges", "notifications"].includes(route.name)) {
-    const path = route.name === "thread" ? `/messages?conversation=${encodeURIComponent(route.id || "")}`
-      : route.name === "sell" ? route.id ? `/sell/${encodeURIComponent(route.id)}/edit` : "/sell"
-      : route.name === "chatbot" ? "/chatbot"
-      : route.name === "viewings" ? "/appointments"
-      : route.name === "exchanges" ? "/deals"
-      : route.name === "notifications" ? "/customer/notifications"
-      : "/messages";
-    content = <Navigation key={path} initialPath={path} />;
+    content = token ? <DealsScreen token={token} userId={profile?.userId} onExchanges={() => go({ name: "exchanges" })} onDetail={id => go({ name: "detail", id })} /> : <Page><Button label="Đăng nhập để xem giao dịch" onPress={() => requireAuth(route)} /></Page>;
+  } else if (route.name === "notifications") {
+    content = token ? <NotificationsScreen token={token} onOpen={openPath} /> : <Page><Button label="Đăng nhập để xem thông báo" onPress={() => requireAuth(route)} /></Page>;
   } else if (route.name === "support") {
     content = <SupportScreen token={token} profile={profile} />;
   } else if (route.name === "staff") {
@@ -262,7 +286,7 @@ export default function NativeApp() {
     content = token ? <AccountScreen profile={profile} loading={profileLoading || !profile && !error} busy={busy} error={error} notice={accountNotice} counts={counts}
       firstName={firstName} lastName={lastName} phone={phone} onFirstName={setFirstName} onLastName={setLastName} onPhone={setPhone}
       onDismissNotice={() => setAccountNotice("")} onRetry={() => { setError(""); setProfileRefresh(value => value + 1); }} onOpen={openPath}
-      onAdvanced={() => go({ name: "web", path: "/customer/profile", title: "Hồ sơ" })} onSignOut={signOut}
+      onAdvanced={() => go({ name: "web", path: "/profile", title: "Hồ sơ" })} onSignOut={signOut}
       onSave={async () => {
         let saved = false;
         await run(async () => {
