@@ -1,0 +1,16 @@
+{
+  "cli": { "version": ">= 16.0.0", "appVersionSource": "local" },
+  "build": {
+    "apk": {
+      "distribution": "internal",
+      "environment": "production",
+      "node": "24.11.1",
+      "developmentClient": false,
+      "env": {
+        "MOTIONX_RELEASE_BUILD": "true",
+        "EXPO_PUBLIC_WEB_URL": "https://motionx-vehicle-marketplace.vercel.app"
+      },
+      "android": { "buildType": "apk" }
+    }
+  }
+}
