@@ -8,6 +8,7 @@ import type { UserNotification } from "@ebike/shared-code/types";
 
 type NotificationBellProps = {
   enabled: boolean;
+  navigationUnread?: number;
 };
 
 const getNotificationTone = (type: string) => {
@@ -47,14 +48,16 @@ const normalizeNotificationText = (value: string) =>
     ["Vui long thu lai hoac chon hinh thuc khac", "Vui lòng thử lại hoặc chọn hình thức khác"]
   ].reduce((text, [search, replacement]) => replaceText(text, search, replacement), value);
 
-const NotificationBell = ({ enabled }: NotificationBellProps) => {
+const NotificationBell = ({ enabled, navigationUnread }: NotificationBellProps) => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const refreshRef = useRef<() => void>(() => {});
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [localUnread, setLocalUnread] = useState(0);
+  const unreadCount = navigationUnread ?? localUnread;
+  const hasNavigationCount = navigationUnread !== undefined;
   const [loading, setLoading] = useState(false);
 
   const latestNotifications = useMemo(() => notifications.slice(0, 5), [notifications]);
@@ -63,13 +66,34 @@ const NotificationBell = ({ enabled }: NotificationBellProps) => {
 
   useEffect(() => {
     setNotifications([]);
-    setUnreadCount(0);
+    setLocalUnread(0);
     setOpen(false);
-    if (!enabled) return;
+  }, [enabled, user?.id]);
+
+  useEffect(() => {
+    if (!enabled || open || hasNavigationCount) return;
+    const sync = navigationRefresher(notificationAPI.unreadCount, (data) => setLocalUnread(data.unreadCount));
+    const refresh = () => { if (!document.hidden) void sync.refresh(true); };
+    refresh();
+    const timer = window.setInterval(() => { if (!document.hidden) void sync.refresh(); }, 3000);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("navigation-counts-updated", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      sync.dispose();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("navigation-counts-updated", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [enabled, open, hasNavigationCount, user?.id]);
+
+  useEffect(() => {
+    if (!enabled || !open) return;
     setLoading(true);
     const sync = navigationRefresher(notificationAPI.list, items => {
       setNotifications(items);
-      setUnreadCount(items.filter(item => !item.read).length);
+      setLocalUnread(items.filter(item => !item.read).length);
     });
     const refresh = () => {
       if (!document.hidden) void sync.refresh(true).finally(() => setLoading(false));
@@ -90,7 +114,7 @@ const NotificationBell = ({ enabled }: NotificationBellProps) => {
       window.removeEventListener("navigation-counts-updated", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [enabled, user?.id]);
+  }, [enabled, open, user?.id]);
 
   useEffect(() => {
     if (!open) {
@@ -107,9 +131,6 @@ const NotificationBell = ({ enabled }: NotificationBellProps) => {
 
   const handleOpen = () => {
     setOpen((current) => !current);
-    if (!open) {
-      void loadNotifications();
-    }
   };
 
   const handleNotificationClick = async (notification: UserNotification) => {
@@ -132,7 +153,7 @@ const NotificationBell = ({ enabled }: NotificationBellProps) => {
   const handleMarkAll = async () => {
     try {
       await notificationAPI.markAllAsRead();
-      setUnreadCount(0);
+      setLocalUnread(0);
       setNotifications((current) => current.map((item) => ({ ...item, read: true, readAt: item.readAt ?? new Date().toISOString() })));
       window.dispatchEvent(new Event("viewing-notifications-updated"));
     } catch {

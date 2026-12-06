@@ -1,7 +1,5 @@
 package com.ebike.authModule.filter;
 
-import com.ebike.authModule.entity.User;
-import com.ebike.authModule.repository.UserRepository;
 import com.ebike.authModule.service.JwtTokenProvider;
 import com.ebike.authModule.service.PermissionService;
 import jakarta.servlet.FilterChain;
@@ -14,7 +12,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -27,7 +24,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String ACCESS_TOKEN_COOKIE_NAME = "ebike_access_token";
 
     private final JwtTokenProvider jwtTokenProvider;
-    private final UserRepository userRepository;
     private final PermissionService permissionService;
 
     private static final List<String> PUBLIC_ENDPOINTS = Arrays.asList(
@@ -38,11 +34,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     public JwtAuthenticationFilter(
         JwtTokenProvider jwtTokenProvider,
-        UserRepository userRepository,
         PermissionService permissionService
     ) {
         this.jwtTokenProvider = jwtTokenProvider;
-        this.userRepository = userRepository;
         this.permissionService = permissionService;
     }
 
@@ -63,8 +57,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         if (token != null && jwtTokenProvider.validateToken(token)) {
             String username = jwtTokenProvider.extractUsername(token);
-            User user = findUserWithPermissions(username)
-                .filter(candidate -> Boolean.TRUE.equals(candidate.getActive()))
+            var user = permissionService.findRequestIdentity(username)
+                .filter(PermissionService.RequestIdentity::active)
                 .orElse(null);
 
             if (user == null) {
@@ -76,19 +70,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
 
             List<SimpleGrantedAuthority> authorities = new ArrayList<>();
-            user.getRoles().stream()
-                .map(role -> role.getName())
+            user.roles().stream()
                 .filter(role -> role != null && !role.isBlank())
                 .map(role -> role.trim().toUpperCase(Locale.ROOT))
                 .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
                 .forEach(authorities::add);
-            permissionService.resolvePermissionCodes(user).stream()
+            user.permissions().stream()
                 .filter(permission -> permission != null && !permission.isBlank())
                 .map(SimpleGrantedAuthority::new)
                 .forEach(authorities::add);
 
             UsernamePasswordAuthenticationToken authentication =
-                new UsernamePasswordAuthenticationToken(user.getUsername(), null, authorities);
+                new UsernamePasswordAuthenticationToken(user.username(), null, authorities);
             SecurityContextHolder.getContext().setAuthentication(authentication);
         } else if (token != null) {
             SecurityContextHolder.clearContext();
@@ -101,15 +94,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    private Optional<User> findUserWithPermissions(String usernameOrEmail) {
-        if (usernameOrEmail == null || usernameOrEmail.isBlank()) {
-            return Optional.empty();
-        }
-
-        String trimmed = usernameOrEmail.trim();
-        return userRepository.findWithPermissionsByUsername(trimmed)
-            .or(() -> userRepository.findWithPermissionsByEmail(trimmed.toLowerCase(Locale.ROOT)));
-    }
 
     private String extractTokenFromRequest(HttpServletRequest request) {
         String bearerToken = request.getHeader("Authorization");

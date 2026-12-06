@@ -62,7 +62,7 @@ public class SecurityConfiguration {
                     "/error"
                 ).permitAll()
                 .requestMatchers(HttpMethod.GET, "/products/**").hasAuthority(PermissionConstants.Guest.PRODUCT_VIEW)
-                .requestMatchers(HttpMethod.GET, "/marketplace/favorites", "/marketplace/listings/*/favorite").authenticated()
+                .requestMatchers(HttpMethod.GET, "/marketplace/favorites", "/marketplace/listings/*/favorite", "/marketplace/navigation-counts").authenticated()
                 .requestMatchers(HttpMethod.GET, "/marketplace/reports/mine").authenticated()
                 .requestMatchers(HttpMethod.GET, "/marketplace/categories", "/marketplace/brands", "/marketplace/models", "/marketplace/listings/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/marketplace/sellers/*").permitAll()

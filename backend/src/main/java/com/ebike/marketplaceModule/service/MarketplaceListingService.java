@@ -48,6 +48,36 @@ public class MarketplaceListingService {
         this.maxImageBytes = maxImageBytes;
     }
 
+    public Map<String, Object> navigationCounts(String username) {
+        return jdbcTemplate.queryForMap("""
+            with viewer as (select id from ebike_auth.users where username=?),
+            unread as (
+                select count(*) as total,
+                       count(*) filter (where n.type='APPOINTMENT') as viewings,
+                       count(*) filter (where n.type='EXCHANGE') as exchanges
+                from ebike_user.notifications n join viewer v on n.user_id=v.id
+                where n.read_at is null
+            )
+            select
+                (select count(*) from marketplace.conversation_members mine
+                 join viewer v on mine.user_id=v.id
+                 join marketplace.conversation_members other_member on other_member.conversation_id=mine.conversation_id
+                    and other_member.user_id<>v.id
+                 join marketplace.messages m on m.conversation_id=mine.conversation_id
+                 where m.deleted_at is null and m.sender_id<>v.id
+                   and m.created_at>coalesce(mine.last_read_at, timestamp with time zone 'epoch')) as "/messages",
+                (select count(*) from marketplace.listing_favorites f join viewer v on f.user_id=v.id) as "/favorites",
+                (select count(*) from marketplace.vehicle_listings l join viewer v on l.seller_id=v.id
+                 where l.status in ('DRAFT','PENDING_REVIEW','REJECTED','SUSPENDED')) as "/my-listings",
+                (select count(*) from marketplace.offers o join viewer v on o.seller_id=v.id
+                 where o.status in ('PENDING','COUNTERED') and (o.expires_at is null or o.expires_at>now()))
+                + (select count(*) from marketplace.transactions t join viewer v on v.id in (t.buyer_id,t.seller_id)
+                   where t.status not in ('COMPLETED','CANCELLED','REFUNDED')) as "/deals",
+                unread.total as "/notifications", unread.viewings as "/viewings", unread.exchanges as "/exchanges"
+            from unread
+            """, username);
+    }
+
     public List<ListingResponse> publicListings() {
         return readListings("where l.status=? order by l.published_at desc", "PUBLISHED");
     }

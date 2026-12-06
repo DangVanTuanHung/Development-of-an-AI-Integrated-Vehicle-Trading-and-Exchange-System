@@ -9,7 +9,10 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.time.Duration;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,10 +30,39 @@ public class MarketplaceListingController {
     private final MarketplaceListingService service;
     public MarketplaceListingController(MarketplaceListingService service) { this.service = service; }
 
-    @GetMapping("/categories") public List<Map<String, Object>> categories() { return service.categories(); }
-    @GetMapping("/brands") public List<Map<String, Object>> brands() { return service.brands(); }
-    @GetMapping("/models") public List<Map<String, Object>> models() { return service.models(); }
-    @GetMapping("/listings") public List<ListingResponse> listings() { return service.publicListings(); }
+    @GetMapping("/categories")
+    public ResponseEntity<List<Map<String, Object>>> categories() {
+        return publicResponse(service.categories(), "max-age=60, stale-while-revalidate=60");
+    }
+
+    @GetMapping("/brands")
+    public ResponseEntity<List<Map<String, Object>>> brands() {
+        return publicResponse(service.brands(), "max-age=60, stale-while-revalidate=60");
+    }
+
+    @GetMapping("/models")
+    public ResponseEntity<List<Map<String, Object>>> models() {
+        return publicResponse(service.models(), "max-age=60, stale-while-revalidate=60");
+    }
+
+    @GetMapping("/listings")
+    public ResponseEntity<List<ListingResponse>> listings() {
+        return publicResponse(service.publicListings(), "max-age=15, stale-while-revalidate=30");
+    }
+
+    private <T> ResponseEntity<T> publicResponse(T payload, String cdnCacheControl) {
+        return ResponseEntity.ok()
+            .cacheControl(CacheControl.maxAge(Duration.ZERO).mustRevalidate())
+            .header("Vercel-CDN-Cache-Control", cdnCacheControl)
+            .body(payload);
+    }
+
+    @GetMapping("/navigation-counts")
+    public ResponseEntity<Map<String, Object>> navigationCounts(Authentication auth) {
+        return ResponseEntity.ok()
+            .cacheControl(CacheControl.noStore())
+            .body(service.navigationCounts(auth.getName()));
+    }
     @GetMapping("/listings/{publicId}") public ListingResponse detail(@PathVariable UUID publicId, Authentication auth) { return service.visibleDetail(publicId, auth); }
     @GetMapping("/listings/{publicId}/seller-summary")
     public SellerSummaryResponse sellerSummary(@PathVariable UUID publicId, Authentication auth) {

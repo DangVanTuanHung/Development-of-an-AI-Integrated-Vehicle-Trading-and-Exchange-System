@@ -54,7 +54,7 @@ const Header = () => {
         </div>
 
         <div className="site-header__actions order-3 flex shrink-0 items-center gap-3 xl:gap-1">
-          <NotificationBell enabled={isAuthenticated} />
+          <NotificationBell enabled={isAuthenticated} navigationUnread={counts["/notifications"] ?? 0} />
           <button type="button"
             onClick={() => { setMobileOpen(false); navigate("/products#vehicle-search"); }}
             className="header-icon-button" aria-label="Tìm kiếm xe" title="Tìm kiếm xe">

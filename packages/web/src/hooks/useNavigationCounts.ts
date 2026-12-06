@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiClient } from "@ebike/shared-code/api";
-import { loadNavigationCounts, navigationRefresher, type NavigationCounts } from "../../../shared-code/src/utils/navigationCounts";
+import { navigationRefresher, type NavigationCounts } from "../../../shared-code/src/utils/navigationCounts";
 
 export function useNavigationCounts(enabled: boolean, userId?: number | string) {
   const [counts, setCounts] = useState<NavigationCounts>({});
@@ -8,7 +8,7 @@ export function useNavigationCounts(enabled: boolean, userId?: number | string) 
     setCounts({});
     if (!enabled || userId == null) return;
     const sync = navigationRefresher(
-      () => loadNavigationCounts(async <T,>(path: string) => (await apiClient.get<T>(path)).data, userId),
+      async () => (await apiClient.get<NavigationCounts>("/marketplace/navigation-counts")).data,
       patch => setCounts(current => ({ ...current, ...patch })),
     );
     const refresh = () => { if (!document.hidden) void sync.refresh(true); };

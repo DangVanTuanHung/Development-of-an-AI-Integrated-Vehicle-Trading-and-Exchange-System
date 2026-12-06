@@ -133,10 +133,21 @@ export const setupAuthInterceptor = (tokenGetter: () => string | null) => {
   getAuthToken = tokenGetter;
 };
 
-// Request interceptor: Add token to Authorization header
+const publicMarketplaceReads = new Set([
+  "/marketplace/listings",
+  "/marketplace/categories",
+  "/marketplace/brands",
+  "/marketplace/models",
+]);
+
+// Authenticated requests use the token from the active browser tab.
 apiClient.interceptors.request.use(
   (config) => {
     enforceClientRateLimit(config);
+
+    if ((config.method || "GET").toUpperCase() === "GET" && publicMarketplaceReads.has(normalizeRequestPath(config.url))) {
+      return config;
+    }
 
     {
       const token = getAuthToken?.() || readAuthToken();

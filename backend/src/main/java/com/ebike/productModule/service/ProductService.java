@@ -91,7 +91,7 @@ public class ProductService {
             specification = specification.and(hasStockAvailable());
         }
 
-        List<Product> products = new ArrayList<>(productRepository.findAll(specification));
+        List<Product> products = new ArrayList<>(productRepository.findAll(specification.and(withSummaryAssociations())));
         Comparator<Product> comparator = resolveSortComparator(sortBy, sortDir);
         if (comparator != null) {
             products.sort(comparator);
@@ -103,7 +103,7 @@ public class ProductService {
     }
 
     public ProductFilterOptionsDto getFilterOptions() {
-        List<Product> products = productRepository.findAll(isActive());
+        List<Product> products = productRepository.findAll(isActive().and(withSummaryAssociations()));
         TreeSet<String> brands = new TreeSet<>();
         TreeSet<String> vehicleTypes = new TreeSet<>();
         TreeSet<String> batteryTypes = new TreeSet<>();
@@ -147,7 +147,7 @@ public class ProductService {
 
         int resolvedLimit = resolveRelatedProductLimit(limit);
 
-        return productRepository.findAll(isActive()).stream()
+        return productRepository.findAll(isActive().and(withSummaryAssociations())).stream()
             .filter(candidate -> !candidate.getId().equals(product.getId()))
             .map(candidate -> new RelatedProductCandidate(candidate, calculateRelatedScore(product, candidate)))
             .filter(candidate -> candidate.score() > 0)
@@ -159,6 +159,16 @@ public class ProductService {
             .limit(resolvedLimit)
             .map(candidate -> toSummaryDto(candidate.product()))
             .toList();
+    }
+
+    private Specification<Product> withSummaryAssociations() {
+        return (root, query, criteriaBuilder) -> {
+            root.fetch("category");
+            root.fetch("specification", JoinType.LEFT);
+            root.fetch("images", JoinType.LEFT);
+            query.distinct(true);
+            return null;
+        };
     }
 
     private Specification<Product> isActive() {
