@@ -71,6 +71,28 @@ class GeminiVisionRetryTest {
         verify(transport).postForObject(contains("gemini-3.1-flash-lite:generateContent"), any(HttpEntity.class), eq(Map.class));
     }
 
+    @Test void sendsOnlyTheRelayCredentialToTheVisionRelay() {
+        var properties = new GeminiChatProperties();
+        properties.setEnabled(false);
+        properties.setVisionEnabled(true);
+        properties.setVisionRelayUrl("https://test.supabase.co/functions/v1/motionx-vision");
+        properties.setVisionRelayToken("test-relay-token");
+        var transport = mock(RestTemplate.class);
+        var builder = mock(RestTemplateBuilder.class, RETURNS_SELF);
+        when(builder.build()).thenReturn(transport);
+        when(transport.postForObject(anyString(), any(HttpEntity.class), eq(Map.class)))
+            .thenReturn(Map.of("candidates", List.of(Map.of("finishReason", "STOP", "content",
+                Map.of("parts", List.of(Map.of("text", "{\"categorySlug\":\"xe-thuong-mai\"}")))))));
+        var client = new GeminiChatClient(properties, builder);
+
+        assertEquals("{\"categorySlug\":\"xe-thuong-mai\"}", client.generateWithMedia("system", "identify vehicle",
+            List.of(new MockMultipartFile("files", "truck.png", "image/png", new byte[]{1, 2, 3}))));
+        var request = org.mockito.ArgumentCaptor.forClass(HttpEntity.class);
+        verify(transport).postForObject(eq(properties.getVisionRelayUrl()), request.capture(), eq(Map.class));
+        assertEquals("test-relay-token", request.getValue().getHeaders().getFirst("x-motionx-vision-token"));
+        assertFalse(request.getValue().getHeaders().containsKey("x-goog-api-key"));
+    }
+
     @Test void doesNotRetryInvalidCredentials() {
         var transport = mock(RestTemplate.class);
         when(transport.postForObject(anyString(), any(HttpEntity.class), eq(Map.class)))

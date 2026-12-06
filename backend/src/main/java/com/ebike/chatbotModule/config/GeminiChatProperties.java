@@ -11,6 +11,8 @@ public class GeminiChatProperties {
     private String visionModel;
     private String visionFallbackModel = "gemini-3.1-flash-lite";
     private Boolean visionEnabled;
+    private String visionRelayUrl;
+    private String visionRelayToken;
     private boolean enabled = true;
     private int connectTimeoutMs = 10000;
     private int readTimeoutMs = 60000;
@@ -42,6 +44,12 @@ public class GeminiChatProperties {
 
     public boolean isVisionEnabled() { return visionEnabled == null ? enabled : visionEnabled; }
     public void setVisionEnabled(boolean value) { visionEnabled = value; }
+
+    public String getVisionRelayUrl() { return visionRelayUrl; }
+    public void setVisionRelayUrl(String value) { visionRelayUrl = value; }
+
+    public String getVisionRelayToken() { return visionRelayToken; }
+    public void setVisionRelayToken(String value) { visionRelayToken = value; }
 
     public String getVisionFallbackModel() { return visionFallbackModel; }
     public void setVisionFallbackModel(String value) { visionFallbackModel = value; }

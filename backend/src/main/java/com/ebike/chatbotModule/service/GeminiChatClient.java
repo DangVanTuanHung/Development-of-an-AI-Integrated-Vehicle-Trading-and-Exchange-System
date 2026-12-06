@@ -15,6 +15,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
@@ -163,11 +164,21 @@ public class GeminiChatClient {
     }
 
     public String generateWithMedia(String systemInstruction, String prompt, List<MultipartFile> files) {
-        if (!properties.isVisionEnabled() || !hasApiKey() || files == null || files.isEmpty()) return null;
-        String url = "https://generativelanguage.googleapis.com/v1beta/models/" + properties.getVisionModel() + ":generateContent";
+        if (!properties.isVisionEnabled() || files == null || files.isEmpty()) return null;
+        String relayUrl = properties.getVisionRelayUrl();
+        boolean useRelay = StringUtils.hasText(relayUrl);
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.set("x-goog-api-key", properties.getApiKey());
+        String url;
+        if (useRelay) {
+            if (!StringUtils.hasText(properties.getVisionRelayToken())) return null;
+            url = relayUrl;
+            headers.set("x-motionx-vision-token", properties.getVisionRelayToken());
+        } else {
+            if (!hasApiKey()) return null;
+            url = "https://generativelanguage.googleapis.com/v1beta/models/" + properties.getVisionModel() + ":generateContent";
+            headers.set("x-goog-api-key", properties.getApiKey());
+        }
         List<Map<String, Object>> parts = new ArrayList<>();
         parts.add(Map.of("text", prompt));
         try {
@@ -197,7 +208,7 @@ public class GeminiChatClient {
                     return null;
                 }
                 String fallbackModel = properties.getVisionFallbackModel();
-                if (fallbackModel != null && !fallbackModel.isBlank()) {
+                if (!useRelay && StringUtils.hasText(fallbackModel)) {
                     url = "https://generativelanguage.googleapis.com/v1beta/models/" + fallbackModel + ":generateContent";
                 }
                 LOGGER.warn("Gemini vision temporarily unavailable; retrying with configured fallback model");
