@@ -1,7 +1,8 @@
 import OfferComposer from "../components/OfferComposer";
 import ListingComments from "../components/ListingComments";
 import {ReportButton} from "../components/CommunityActions";
-import {discoveryAPI,readComparison,comparisonKey} from "../services/community";
+import { discoveryAPI } from "../services/community";
+import { ListingCompareButton } from "../components/ListingComparisonSelection";
 import ListingValuation from "../components/ListingValuation";
 import RelatedMarketplaceListings from "../components/RelatedMarketplaceListings";
 import { ArrowLeft, BadgeCheck, CalendarDays, Flag, Heart, MapPin, MessageCircle, Phone, Printer, ShieldCheck, Star } from "lucide-react";
@@ -503,7 +504,7 @@ const MarketplaceListingDetailPage = () => {
             </div>
           </div>
         </section>
-        <div className="mt-6 flex flex-wrap gap-3"><button className="rounded-xl border px-4 py-3 font-bold text-violet-700" onClick={()=>{const ids=readComparison();const next=ids.includes(listing.publicId)?ids:ids.length<3?[...ids,listing.publicId]:ids;localStorage.setItem(comparisonKey,JSON.stringify(next));navigate(`/compare-listings?ids=${next.join(",")}`);}}>So sánh xe này</button>{!isOwner&&<ReportButton type="USER" target={String(listing.sellerId)}/>}</div>
+        <div className="mt-6 flex flex-wrap gap-3"><ListingCompareButton listing={listing} />{!isOwner&&<ReportButton type="USER" target={String(listing.sellerId)}/>}</div>
         <ListingComments key={"comments-"+listing.publicId} listingId={listing.publicId} sellerId={listing.sellerId}/>
         <RelatedMarketplaceListings key={"related-"+listing.publicId} listing={listing} />
       </div>

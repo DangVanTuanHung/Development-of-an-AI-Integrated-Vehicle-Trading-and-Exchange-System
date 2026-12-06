@@ -5,6 +5,7 @@ import { useAuth } from "@ebike/shared-code/hooks";
 import { formatMarketplacePrice, marketplaceAPI, resolveMarketplaceMediaUrl, type MarketplaceCategory, type MarketplaceListing } from "../services/marketplace";
 
 import { listingCategory, normalizeVehicleText, provinceKey, vehicleCategories, type VehicleCategoryKey } from "../services/vehicleCategories";
+import { ListingCompareButton } from "../components/ListingComparisonSelection";
 import "../styles/marketplace-browse.css";
 
 const conditionLabel: Record<string, string> = { NEW: "Mới", LIKE_NEW: "Như mới", USED: "Đã sử dụng", RESTORED: "Phục hồi", DAMAGED: "Cần sửa chữa" };
@@ -199,6 +200,7 @@ const MarketplaceBrowsePage = () => {
                   <Link to={`/listing/${item.publicId}`} className="block h-full" aria-label={`Xem tin ${item.title}`}>
                   {item.imageUrl ? (/\.(mp4|webm)$/i.test(item.imageUrl) ? <video src={resolveMarketplaceMediaUrl(item.imageUrl)} muted playsInline className="h-full w-full bg-black object-cover" /> : <img src={resolveMarketplaceMediaUrl(item.imageUrl)} alt={item.title} className="h-full w-full bg-white object-contain p-3 transition duration-700 group-hover:scale-[1.02]" />) : <div className="grid h-full place-items-center"><Car size={48} className="text-violet-200" /></div>}
                   </Link>
+                  <ListingCompareButton listing={item} className="absolute bottom-4 right-4" />
                   <span className="pointer-events-none absolute left-4 top-4 rounded-full bg-white/90 px-3 py-1.5 text-[11px] font-bold text-violet-700 backdrop-blur">{conditionLabel[item.condition]}</span>
                   <button type="button" onClick={(event) => void toggleFavorite(event, item)} aria-label="Yêu thích" className={`absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full shadow-lg backdrop-blur ${favoriteIds.has(item.publicId) ? "bg-violet-600 text-white" : "bg-white/90 text-violet-700"}`}><Heart size={18} fill={favoriteIds.has(item.publicId) ? "currentColor" : "none"} /></button>
                   {item.exchangeAllowed ? <span className="absolute bottom-4 left-4 rounded-full bg-cyan-300 px-3 py-1.5 text-[11px] font-bold text-slate-900">Có trao đổi</span> : null}

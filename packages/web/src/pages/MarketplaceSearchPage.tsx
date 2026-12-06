@@ -1,18 +1,24 @@
 import {useEffect,useState} from "react";
 import {Link,useSearchParams} from "react-router-dom";
+import { useListingComparison } from "../components/ListingComparisonSelection";
 import {useAuth} from "@ebike/shared-code/hooks";
 import {marketplaceAPI,formatMarketplacePrice as money,resolveMarketplaceMediaUrl,type MarketplaceListing,type MarketplaceBrand,type MarketplaceCategory,type MarketplaceModel} from "../services/marketplace";
-import {discoveryAPI,errorMessage,readComparison,comparisonKey,type Filters} from "../services/community";
+import {discoveryAPI,errorMessage,type Filters} from "../services/community";
 import {actionButton} from "../components/CommunityActions";
 export default function MarketplaceSearchPage(){
- const {isAuthenticated}=useAuth();const [params,setParams]=useSearchParams();const [filters,setFilters]=useState<Filters>(()=>Object.fromEntries(params));const [items,setItems]=useState<MarketplaceListing[]>([]),[total,setTotal]=useState(0),[page,setPage]=useState(0),[more,setMore]=useState(false),[error,setError]=useState(""),[loading,setLoading]=useState(false),[name,setName]=useState(""),[compare,setCompare]=useState(readComparison);
+ const {isAuthenticated}=useAuth();const [params,setParams]=useSearchParams();const [filters,setFilters]=useState<Filters>(()=>Object.fromEntries(params));const [items,setItems]=useState<MarketplaceListing[]>([]),[total,setTotal]=useState(0),[page,setPage]=useState(0),[more,setMore]=useState(false),[error,setError]=useState(""),[loading,setLoading]=useState(false),[name,setName]=useState("");
+ const { selected, toggle: toggleComparison } = useListingComparison();
+ const compare = selected.map(item => item.publicId);
  const [brands,setBrands]=useState<MarketplaceBrand[]>([]),[categories,setCategories]=useState<MarketplaceCategory[]>([]),[models,setModels]=useState<MarketplaceModel[]>([]);
  const load=async(f:Filters,p=0)=>{setLoading(true);try{const r=await discoveryAPI.search(f,p);setItems(r.items);setTotal(r.total);setMore(r.hasMore);setPage(p);setError("");}catch(e){setError(errorMessage(e));}finally{setLoading(false);}};
  useEffect(()=>{const f=Object.fromEntries(params);setFilters(f);void load(f);},[params.toString()]);
  useEffect(()=>{void marketplaceAPI.brands().then(setBrands).catch(()=>undefined);void marketplaceAPI.categories().then(setCategories).catch(()=>undefined);},[]);
  useEffect(()=>{setModels([]);if(filters.brandId&&filters.categoryId)void marketplaceAPI.models(Number(filters.brandId),Number(filters.categoryId)).then(setModels).catch(()=>undefined);},[filters.brandId,filters.categoryId]);
  const update=(key:string,value:string)=>setFilters(f=>({...f,[key]:value,...(key==="brandId"||key==="categoryId"?{modelId:""}:{})}));
- const toggle=(id:string)=>{const next=compare.includes(id)?compare.filter(x=>x!==id):compare.length<3?[...compare,id]:compare;setCompare(next);localStorage.setItem(comparisonKey,JSON.stringify(next));if(compare.length===3&&!compare.includes(id))setError("Chỉ so sánh tối đa 3 xe.");};
+ const toggle = (id: string) => {
+   const item = items.find(listing => listing.publicId === id);
+   if (item) toggleComparison(item);
+ };
  return <main className="px-5 pb-20 pt-32"><div className="mx-auto max-w-6xl"><h1 className="text-3xl font-bold">Tìm xe phù hợp</h1><div className="my-4 flex flex-wrap gap-3"><Link to="/marketplace-account" className={actionButton}>Tìm kiếm đã lưu & xe vừa xem</Link><Link to={`/compare-listings?ids=${compare.join(",")}`} className={actionButton}>So sánh xe ({compare.length}/3)</Link></div><form onSubmit={e=>{e.preventDefault();setParams(Object.fromEntries(Object.entries(filters).filter(([,v])=>v)));}} className="grid gap-3 rounded-2xl bg-violet-50 p-5 sm:grid-cols-2 lg:grid-cols-4"><input aria-label="Từ khóa xe" placeholder="Tên xe, hãng, dòng xe..." value={filters.q||""} onChange={e=>update("q",e.target.value)} className="input-base"/>
  <select aria-label="Loại xe" className="input-base" value={filters.categoryId||""} onChange={e=>update("categoryId",e.target.value)}><option value="">Tất cả loại xe</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><select aria-label="Hãng xe" className="input-base" value={filters.brandId||""} onChange={e=>update("brandId",e.target.value)}><option value="">Tất cả hãng</option>{brands.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select><select aria-label="Dòng xe" className="input-base" value={filters.modelId||""} onChange={e=>update("modelId",e.target.value)}><option value="">Tất cả dòng xe</option>{models.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select>
  {[["province","Tỉnh/thành phố"],["minPrice","Giá từ"],["maxPrice","Giá đến"],["minYear","Năm từ"],["maxYear","Năm đến"],["maxMileage","Số km tối đa"]].map(([key,label])=><input key={key} aria-label={label} placeholder={label} type={key==="province"?"text":"number"} min="0" value={filters[key]||""} onChange={e=>update(key,e.target.value)} className="input-base"/>)}
