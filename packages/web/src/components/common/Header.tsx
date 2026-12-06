@@ -37,7 +37,7 @@ const Header = () => {
 
   useEffect(() => {
     setMobileOpen(false);
-  }, [location.pathname]);
+  }, [location.key]);
 
   useEffect(() => {
     if (!isAuthenticated) {

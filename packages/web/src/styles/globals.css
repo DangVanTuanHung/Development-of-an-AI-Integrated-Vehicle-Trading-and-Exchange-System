@@ -658,3 +658,6 @@
   .motionx-footer form button { grid-column: 1 / -1; justify-content: center; min-height: 44px; }
   .motionx-footer form svg { margin-left: 4px; }
 }
+
+/* Keep desktop links above scroll targets in the fixed header. */
+#vehicle-search, #vehicle-results { scroll-margin-top: 7rem; }
