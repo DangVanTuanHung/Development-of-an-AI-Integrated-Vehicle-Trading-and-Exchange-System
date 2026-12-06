@@ -13,6 +13,10 @@ services:
         value: prod
       - key: SERVER_PORT
         value: "8080"
+      - key: PORT
+        value: "8080"
+      - key: APP_CORS_ALLOWED_ORIGIN_PATTERNS
+        value: https://motionx-vehicle-marketplace.vercel.app
       - key: JAVA_OPTS
         value: "-XX:+UseSerialGC -Xms64m -Xmx230m -XX:ActiveProcessorCount=2"
       - key: SERVER_TOMCAT_THREADS_MAX
