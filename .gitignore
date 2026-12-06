@@ -59,3 +59,6 @@ backend/data-backup/ebike_db_*.sql
 
 .history/
 /.local-checks/
+
+# Expo local metadata
+packages/mobile/.expo/
