@@ -70,6 +70,12 @@ services:
         value: "false"
       - key: GEMINI_AI_ENABLED
         value: "false"
+      - key: GEMINI_VISION_ENABLED
+        value: "true"
+      - key: GEMINI_VISION_MODEL
+        value: gemini-3.1-flash-lite
+      - key: GEMINI_AI_KEY
+        sync: false
   - type: keyvalue
     name: motionx-redis
     region: singapore

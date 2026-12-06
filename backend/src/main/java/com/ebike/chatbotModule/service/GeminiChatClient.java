@@ -50,7 +50,11 @@ public class GeminiChatClient {
     }
 
     public boolean isConfigured() {
-        return properties.isEnabled() && properties.getApiKey() != null && !properties.getApiKey().isBlank();
+        return properties.isEnabled() && hasApiKey();
+    }
+
+    private boolean hasApiKey() {
+        return properties.getApiKey() != null && !properties.getApiKey().isBlank();
     }
 
     @SuppressWarnings("unchecked")
@@ -159,8 +163,8 @@ public class GeminiChatClient {
     }
 
     public String generateWithMedia(String systemInstruction, String prompt, List<MultipartFile> files) {
-        if (!isConfigured() || files == null || files.isEmpty()) return null;
-        String url = "https://generativelanguage.googleapis.com/v1beta/models/" + properties.getModel() + ":generateContent";
+        if (!properties.isVisionEnabled() || !hasApiKey() || files == null || files.isEmpty()) return null;
+        String url = "https://generativelanguage.googleapis.com/v1beta/models/" + properties.getVisionModel() + ":generateContent";
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.set("x-goog-api-key", properties.getApiKey());
