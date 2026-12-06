@@ -47,6 +47,7 @@ import CustomerNotificationsPage from "../pages/customer/CustomerNotificationsPa
 import CustomerPaymentHistoryPage from "../pages/customer/CustomerPaymentHistoryPage";
 import CustomerProfilePage from "../pages/customer/CustomerProfilePage";
 import MyListingsDashboard from "../pages/manager/MyListingsDashboard";
+import MarketplaceMyReportsPage from "../pages/MarketplaceMyReportsPage";
 import ManagerProductsPage from "../pages/manager/ManagerProductsPage";
 
 const router = createBrowserRouter([
@@ -84,6 +85,7 @@ const router = createBrowserRouter([
       { path: "compare", element: <CompareProductsPage /> },
       { path: "search", element: <MarketplaceSearchPage /> },
       { path: "compare-listings", element: <MarketplaceComparePage /> },
+      { path: "my-reports", element: <MarketplaceMyReportsPage /> },
       { path: "marketplace-account", element: <MarketplaceAccountPage /> },
       { path: "chatbot", element: <ChatbotPage /> }
     ]

@@ -4,6 +4,27 @@ import { API_BASE_URL } from "@ebike/shared-code/config";
 export type MarketplaceCategory = { id: number; name: string; slug: string; parentId: number | null };
 export type MarketplaceBrand = { id: number; name: string; slug: string };
 export type MarketplaceModel = { id: number; name: string; slug: string; brandId: number; categoryId: number };
+export type ListingReportReason = "WRONG_INFORMATION" | "FAKE_LISTING" | "DUPLICATE_LISTING" | "INAPPROPRIATE_CONTENT" | "SUSPECTED_FRAUD" | "OTHER";
+export const listingReportReasonLabels: Record<ListingReportReason, string> = {
+  WRONG_INFORMATION: "Thông tin xe không đúng",
+  FAKE_LISTING: "Tin đăng giả hoặc xe không tồn tại",
+  DUPLICATE_LISTING: "Tin đăng trùng lặp",
+  INAPPROPRIATE_CONTENT: "Hình ảnh hoặc nội dung không phù hợp",
+  SUSPECTED_FRAUD: "Có dấu hiệu lừa đảo",
+  OTHER: "Lý do khác",
+};
+export type MarketplaceListingReport = {
+  id: number;
+  listingPublicId: string;
+  listingTitle: string;
+  listingStatus: string;
+  reason: string;
+  status: "OPEN" | "RESOLVED" | "DISMISSED";
+  resolution: string | null;
+  resolutionNote: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+};
 export type MarketplaceListing = {
   id: number;
   publicId: string;
@@ -110,6 +131,7 @@ export const marketplaceAPI = {
     (await apiClient.get<{ favorite: boolean }>(`/marketplace/listings/${listingId}/favorite`)).data,
   favoriteListings: async () =>
     (await apiClient.get<MarketplaceListing[]>("/marketplace/favorites")).data,
+  myReports: async () => (await apiClient.get<MarketplaceListingReport[]>("/marketplace/reports/mine")).data,
   reportListing: async (listingId: string, reason: string) =>
     (await apiClient.post<{ reported: boolean }>(`/marketplace/listings/${listingId}/report`, { reason })).data,
   assistDraft: async (payload: Record<string, unknown>) =>
