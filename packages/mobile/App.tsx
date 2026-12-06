@@ -1,17 +1,20 @@
-import { SafeAreaView, StatusBar, StyleSheet } from "react-native";
-import Navigation from "./Navigation";
+import { StatusBar, StyleSheet } from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import NativeApp from "./src/NativeApp";
 
 const App = () => (
-  <SafeAreaView style={styles.container}>
-    <StatusBar barStyle="dark-content" />
-    <Navigation />
-  </SafeAreaView>
+  <SafeAreaProvider>
+    <SafeAreaView edges={["top", "bottom"]} style={styles.container}>
+      <StatusBar barStyle="dark-content" />
+      <NativeApp />
+    </SafeAreaView>
+  </SafeAreaProvider>
 );
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f4f7fb"
+    backgroundColor: "#fff8f5"
   }
 });
 
