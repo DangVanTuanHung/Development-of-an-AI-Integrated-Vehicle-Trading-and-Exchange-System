@@ -2,6 +2,7 @@ import OfferComposer from "../components/OfferComposer";
 import ListingComments from "../components/ListingComments";
 import {ReportButton} from "../components/CommunityActions";
 import { discoveryAPI } from "../services/community";
+import MarketplaceReportDialog from "../components/MarketplaceReportDialog";
 import { ListingCompareButton } from "../components/ListingComparisonSelection";
 import ListingValuation from "../components/ListingValuation";
 import RelatedMarketplaceListings from "../components/RelatedMarketplaceListings";
@@ -36,6 +37,7 @@ const MarketplaceListingDetailPage = () => {
   const [activeImage, setActiveImage] = useState(0);
   const [saved, setSaved] = useState(false);
   const [reputation, setReputation] = useState<MarketplaceSellerReputation | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
   const [actionStatus, setActionStatus] = useState("");
   const [loanPercent, setLoanPercent] = useState(50);
   const [loanMonths, setLoanMonths] = useState(60);
@@ -374,18 +376,12 @@ const MarketplaceListingDetailPage = () => {
               </button>
               <button
                 type="button"
-                onClick={async () => {
-                  const reason = window.prompt("Lý do báo cáo tin này:");
-                  if (!reason) return;
-                  try {
-                    await marketplaceAPI.reportListing(
-                      listing.publicId,
-                      reason,
-                    );
-                    setActionStatus("Đã gửi báo cáo tới quản trị viên.");
-                  } catch {
-                    setActionStatus("Bạn cần đăng nhập để báo cáo tin.");
+                onClick={() => {
+                  if (!isAuthenticated) {
+                    navigate("/auth", { state: { from: `/listing/${listing.publicId}` } });
+                    return;
                   }
+                  setReportOpen(true);
                 }}
                 className="flex items-center justify-center gap-2 rounded-xl border border-violet-100 px-3 py-3 text-sm font-bold text-slate-600"
               >
@@ -505,6 +501,7 @@ const MarketplaceListingDetailPage = () => {
           </div>
         </section>
         <div className="mt-6 flex flex-wrap gap-3"><ListingCompareButton listing={listing} />{!isOwner&&<ReportButton type="USER" target={String(listing.sellerId)}/>}</div>
+        {reportOpen && isAuthenticated && <MarketplaceReportDialog listingId={listing.publicId} listingTitle={listing.title} onClose={() => setReportOpen(false)} />}
         <ListingComments key={"comments-"+listing.publicId} listingId={listing.publicId} sellerId={listing.sellerId}/>
         <RelatedMarketplaceListings key={"related-"+listing.publicId} listing={listing} />
       </div>
