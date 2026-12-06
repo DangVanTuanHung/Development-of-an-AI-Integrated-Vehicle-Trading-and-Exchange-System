@@ -57,6 +57,7 @@ const router = createBrowserRouter([
       // Guest
       { index: true, element: <MarketplaceBrowsePage /> },
       { path: "auth", element: <LoginPage /> },
+      { path: "profile", element: <Navigate to="/customer/profile" replace /> },
       { path: "signup", element: <SignupPage /> },
       { path: "forgot-password", element: <PasswordResetPage /> },
       { path: "products", element: <MarketplaceBrowsePage /> },
