@@ -1,12 +1,11 @@
 import { Navigate, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "@ebike/shared-code/hooks";
-import { BadgePercent, Headphones, Boxes, Package, Home, LayoutDashboard, ShieldCheck, Users } from "lucide-react";
+import { Headphones, Boxes, Package, Home, LayoutDashboard, ShieldCheck, Users } from "lucide-react";
 import NotificationBell from "../components/common/NotificationBell";
 import ScrollToTop from "../components/common/ScrollToTop";
 
 const adminNavItems = [
   { to: "/admin", label: "Dashboard", icon: LayoutDashboard, end: true },
-  { to: "/admin/pricing", label: "Giá & khuyến mãi", icon: BadgePercent },
   { to: "/admin/accounts", label: "Tài khoản", icon: Users },
   { to: "/admin/listings", label: "Kiểm duyệt tin đăng", icon: Package },
   { to: "/admin/transactions", label: "Giao dịch marketplace", icon: Boxes },
@@ -34,7 +33,7 @@ const AdminLayout = () => {
   }
 
   if (!canAccessAdmin) {
-    return <Navigate to="/customer/profile" replace />;
+    return <Navigate to="/profile" replace />;
   }
 
   return (
@@ -49,7 +48,7 @@ const AdminLayout = () => {
           className="mt-5 flex items-center gap-3 rounded-lg border border-slate-100 px-4 py-3 text-sm font-semibold text-slate-600 transition hover:border-[#0051c3]/20 hover:bg-blue-50/50 hover:text-[#0051c3]"
         >
           <Home className="h-4 w-4" />
-          <span>Trang chu</span>
+          <span>Trang chủ</span>
         </NavLink>
       </div>
 
@@ -104,7 +103,7 @@ const AdminLayout = () => {
             title="Ve trang chu"
           >
             <Home className="h-4 w-4" />
-            <span>Trang chu</span>
+            <span>Trang chủ</span>
           </NavLink>
 
           <NotificationBell enabled={isAuthenticated} />
@@ -121,7 +120,7 @@ const AdminLayout = () => {
             to="/"
             className="whitespace-nowrap rounded-lg bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-600"
           >
-            Trang chu
+            Trang chủ
           </NavLink>
           {adminNavItems.map((item) => (
             <NavLink

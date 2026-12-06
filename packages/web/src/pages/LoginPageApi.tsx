@@ -1,8 +1,9 @@
 import type { ChangeEvent, FormEvent } from "react";
 import { useState } from "react";
-import { NavLink, useNavigate, useLocation } from "react-router-dom";
-import { ArrowRight, Eye, EyeOff, Lock, Mail, Zap } from "lucide-react";
+import { NavLink, useNavigate } from "react-router-dom";
+import { ArrowRight, Eye, EyeOff, Lock, Mail, Zap, Sparkles, ArrowLeftRight, Search } from "lucide-react";
 import { useAuth } from "@ebike/shared-code/hooks";
+import "../styles/login-visual.css";
 
 type LoginFormData = {
   usernameOrEmail: string;
@@ -12,8 +13,6 @@ type LoginFormData = {
 
 const LoginPageApi = () => {
   const navigate = useNavigate();
-  const routeState = useLocation().state as {notice?:string;from?:string}|null;
-  const notice = routeState?.notice;
   const { login, isLoading } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -56,16 +55,17 @@ const LoginPageApi = () => {
     try {
       const result = await login({
         usernameOrEmail: formData.usernameOrEmail.trim(),
-        password: formData.password
+        password: formData.password,
+        rememberMe: formData.rememberMe
       }).unwrap();
 
-      const defaultPath = result.roles.includes("ADMIN")
+      navigate(
+        result.roles.includes("ADMIN")
           ? "/admin"
           : result.roles.includes("MANAGER")
             ? "/manager"
-            : "/customer/profile";
-      const from = routeState?.from;
-      navigate(typeof from === "string" && from.startsWith("/") && !from.startsWith("//") && !["/auth","/forgot-password"].includes(from) ? from : defaultPath);
+            : "/profile"
+      );
     } catch (loginError) {
       const message =
         loginError instanceof Error ? loginError.message : "Đăng nhập thất bại. Vui lòng kiểm tra lại thông tin.";
@@ -74,37 +74,28 @@ const LoginPageApi = () => {
   };
 
   return (
-    <div className="auth-modern flex min-h-screen bg-surface">
-      <aside className="relative hidden w-1/2 overflow-hidden bg-primary lg:flex lg:items-end">
+    <div className="auth-modern login-marketplace flex min-h-screen bg-surface">
+      <aside className="login-showcase" aria-label="MOTIONX — Mua bán và trao đổi phương tiện">
         <img
-          src="https://images.unsplash.com/photo-1593941707882-a5bba14938c7?auto=format&fit=crop&q=80&w=2000"
-          alt="Xe điện MOTIONX"
-          className="absolute inset-0 h-full w-full object-cover opacity-60 mix-blend-overlay"
-          referrerPolicy="no-referrer"
+          src="/images/motionx-login-vehicles-light.png"
+          alt="Ô tô, xe máy và xe đạp điện trong showroom sáng với ánh sáng tự nhiên"
+          className="login-showcase__image"
+          fetchPriority="high"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-primary/95 via-primary/50 to-transparent" />
-        <div className="relative z-10 p-12 text-white">
-          <div className="mb-8 flex items-center gap-3">
-            <Zap className="h-8 w-8 fill-white" />
-            <span className="font-headline text-2xl font-bold tracking-tight">MOTIONX Electric</span>
+        <div className="login-showcase__shade" />
+        <div className="login-showcase__heading">
+          <span className="login-showcase__eyebrow"><span /> KẾT NỐI HÀNH TRÌNH MỚI</span>
+          <h1>Đổi chiếc xe.<br /><span>Mở lối đi mới.</span></h1>
+          <p>Mua bán & trao đổi phương tiện cùng MOTIONX.</p>
+        </div>
+        <div className="login-showcase__footer">
+          <div className="login-showcase__ai">
+            <span className="login-showcase__ai-icon"><Sparkles aria-hidden="true" size={22} /></span>
+            <div><strong>Thêm AI. Thêm lựa chọn phù hợp.</strong><p>Khám phá phương tiện cùng trợ lý AI của bạn.</p></div>
           </div>
-
-          <h1 className="max-w-xl font-headline text-5xl font-bold leading-tight tracking-tight">
-            Quản lý hành trình xe điện của bạn.
-          </h1>
-          <p className="mt-6 max-w-md text-lg leading-8 text-white/80">
-            Đăng nhập để theo dõi đơn hàng, cập nhật hồ sơ và tiếp tục trải nghiệm mua xe điện tại MOTIONX.
-          </p>
-
-          <div className="mt-10 flex gap-12">
-            <div>
-              <span className="mono-label text-white/60">SHOWROOM</span>
-              <p className="mt-2 font-headline text-3xl font-bold">TP.HCM</p>
-            </div>
-            <div>
-              <span className="mono-label text-white/60">HỖ TRỢ</span>
-              <p className="mt-2 font-headline text-3xl font-bold">24/7</p>
-            </div>
+          <div className="login-showcase__tags">
+            <span><Search aria-hidden="true" size={15} /> Tìm xe yêu thích</span>
+            <span><ArrowLeftRight aria-hidden="true" size={15} /> Mua bán & trao đổi</span>
           </div>
         </div>
       </aside>
@@ -118,12 +109,11 @@ const LoginPageApi = () => {
             </div>
             <h2 className="font-headline text-4xl font-bold tracking-tight text-foreground">Chào mừng quay lại</h2>
             <p className="mt-3 text-base leading-7 text-muted-foreground">
-              Nhập thông tin tài khoản để truy cập khu vực khách hàng hoặc dashboard quản trị.
+              Đăng nhập để khám phá, mua bán và trao đổi phương tiện cùng trợ lý AI của bạn.
             </p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">
-            {notice && <p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
             {error ? (
               <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
                 {error}
@@ -154,7 +144,7 @@ const LoginPageApi = () => {
                 <label htmlFor="password" className="mono-label block text-muted-foreground">
                   Mật khẩu
                 </label>
-                <button type="button" onClick={() => navigate("/forgot-password")} className="text-xs font-bold text-primary transition hover:text-primary-container">
+                <button type="button" className="text-xs font-bold text-primary transition hover:text-primary-container">
                   Quên mật khẩu?
                 </button>
               </div>

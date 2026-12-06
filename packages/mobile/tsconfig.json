@@ -2,8 +2,7 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
-    "moduleResolution": "Bundler",
-    "baseUrl": "."
+    "moduleResolution": "Bundler"
   },
   "include": ["src", "App.tsx", "Navigation.tsx", "main.ts"]
 }

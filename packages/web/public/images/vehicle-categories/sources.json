@@ -1,0 +1,50 @@
+﻿{
+    "reference":  "https://xe.chotot.com",
+    "assets":  [
+                   {
+                       "source":  "https://cdn.chotot.com/admincentre/IWTdSBBeKJuDsZClkZlwzO0qnD5xoGtrKtadMVjuqVI/preset:raw/plain/4df801355d948c23d332c35f640c9a7c-2973659752047902114.jpg",
+                       "category":  "Ô tô",
+                       "file":  "oto.jpg"
+                   },
+                   {
+                       "source":  "https://cdn.chotot.com/admincentre/_wUeeccL_MMoxSOq7o3dGbr9BTOhGj48o5ZqrXV3yPE/preset:raw/plain/3fea9a058cccc3cd69c70f6be7c0872e-2973659845223964383.jpg",
+                       "category":  "Ô tô điện",
+                       "file":  "oto-dien.jpg"
+                   },
+                   {
+                       "source":  "https://cdn.chotot.com/admincentre/6ZcmoMB8-d4EDPjR0tl7rwbgclvMPr6t-AuuPLoU314/preset:raw/plain/f902b45a9bdb46037d23d0b156339cfb-2973659899797014910.jpg",
+                       "category":  "Xe máy",
+                       "file":  "xe-may.jpg"
+                   },
+                   {
+                       "source":  "https://cdn.chotot.com/admincentre/aDqP4JRyoEEKiHAYvuI5kOtNbbafHzDSxRD0Zns3Sl0/preset:raw/plain/a59458d58423e3cf8e55109206646d2d-2973659992444643102.jpg",
+                       "category":  "Xe máy điện",
+                       "file":  "xe-may-dien.jpg"
+                   },
+                   {
+                       "source":  "https://cdn.chotot.com/admincentre/ncid2EL076Qr4W3URiS2mvL_oHrqn6WvRJOhnu1eDTc/preset:raw/plain/38d5a623cf670e56a88ffaed54af083a-2973660063276501374.jpg",
+                       "category":  "Xe đạp điện",
+                       "file":  "xe-dap-dien.jpg"
+                   },
+                   {
+                       "source":  "https://cdn.chotot.com/admincentre/_ZDW7vnwF4WE971rADIYMeNfcwJ9uekuBcJYPSzTsZw/preset:raw/plain/a6a319415159d60bcd12e68775442432-2973660144919521054.jpg",
+                       "category":  "Xe tải, xe ben",
+                       "file":  "xe-tai.jpg"
+                   },
+                   {
+                       "source":  "https://cdn.chotot.com/admincentre/Mf0q6tOhugRZG4WEgJub50NXAabKR2b8qP5OtcRgQ4o/preset:raw/plain/bb589db9fcc928d74001b843569eb12c-2973660211940854142.jpg",
+                       "category":  "Xe đạp",
+                       "file":  "xe-dap.jpg"
+                   },
+                   {
+                       "source":  "https://cdn.chotot.com/admincentre/lReh0v_fjl7O3mdC9xmlQ_TYikD4crAYx5o1-srs2sg/preset:raw/plain/4a7833dd831857873eca096d13e7e6a2-2973660398021394757.jpg",
+                       "category":  "Phương tiện khác",
+                       "file":  "phuong-tien-khac.jpg"
+                   },
+                   {
+                       "source":  "https://cdn.chotot.com/admincentre/_Rn8pii-OzWQxZ9jJQXN_J8dRzOR-Fz6uLNuJ0L80Po/preset:raw/plain/604f18cd5a8bf8bdbda0f459bc603668-2973660322718547362.jpg",
+                       "category":  "Phụ tùng xe",
+                       "file":  "phu-tung-xe.jpg"
+                   }
+               ]
+}

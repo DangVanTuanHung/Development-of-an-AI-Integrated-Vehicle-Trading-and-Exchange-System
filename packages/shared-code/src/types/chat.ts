@@ -40,10 +40,27 @@ export interface ChatbotRecommendation {
   imageUrl?: string | null;
   categoryName?: string | null;
   reason: string;
+  detailUrl?: string;
 }
 
 export interface ChatbotAdvisorResponse {
   answer: string;
   matchedIntent: string;
+  sources?: { sourceName: string; pageNumber: number }[];
   recommendations: ChatbotRecommendation[];
+}
+
+export interface ChatbotConversationSummary {
+  chatId: string;
+  preview: string;
+  updatedAt: string;
+}
+
+export interface ChatbotHistoryMessage {
+  id: number;
+  role: "user" | "assistant";
+  text: string;
+  recommendations: ChatbotRecommendation[];
+  sources: { sourceName: string; pageNumber: number }[];
+  createdAt: string;
 }

@@ -1,0 +1,57 @@
+.ai-chat-surface {
+  color-scheme: light;
+  background: radial-gradient(ellipse at top left, #eee7ff 0, transparent 55%), linear-gradient(145deg, #faf8ff, #fdfbff 60%, #fff6fb);
+}
+.ai-chat-surface > div > header { background: rgba(255,255,255,.8); }
+.ai-chat-surface > div > section { scrollbar-width: thin; scrollbar-color: #c4b5fd transparent; }
+.ai-chat-surface > div > footer { box-shadow: 0 -6px 24px rgba(76,29,149,.04); }
+.ai-chat-surface textarea::placeholder, .ai-chat-surface input::placeholder { color: #64748b; }
+.ai-chat-surface form[aria-label="Biểu mẫu nhu cầu mua xe"] { box-shadow: 0 8px 30px rgba(109,40,217,.06); }
+.ai-chat-surface :is(button,a,input,textarea,select):focus-visible { outline: 2px solid #7c3aed; outline-offset: 3px; }
+
+.advisor-budget-control {
+  display: flex;
+  width: 100%;
+  height: 44px;
+  overflow: hidden;
+  border: 1px solid #ddd6fe;
+  border-radius: 12px;
+  background: #fff;
+  transition: border-color .2s, box-shadow .2s;
+}
+.advisor-budget-control:focus-within {
+  border-color: #8b5cf6;
+  box-shadow: 0 0 0 3px rgba(139,92,246,.14);
+}
+.advisor-budget-control input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  padding: 0 10px;
+  background: transparent;
+  color: #1e293b;
+  font-size: 14px;
+}
+.advisor-budget-control select {
+  flex: 0 0 70px;
+  width: 70px;
+  min-width: 0;
+  border-left: 1px solid #e9e3ff;
+  border-radius: 0;
+  padding: 0 4px;
+  background: #f7f4ff;
+  color: #6d28d9;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ai-chat-surface .advisor-needs-form :is(input,select,textarea):focus-visible {
+  outline: none;
+  border-color: #8b5cf6;
+  box-shadow: 0 0 0 3px rgba(139,92,246,.14);
+}
+.storefront-shell .advisor-needs-form :is(input,select,textarea) { border-radius: 12px; }
+.storefront-shell .advisor-needs-form .advisor-budget-control :is(input,select) { border-radius: 0; }
+.ai-chat-surface .advisor-needs-form .advisor-budget-control :is(input,select):focus-visible {
+  outline: none;
+  box-shadow: none;
+}

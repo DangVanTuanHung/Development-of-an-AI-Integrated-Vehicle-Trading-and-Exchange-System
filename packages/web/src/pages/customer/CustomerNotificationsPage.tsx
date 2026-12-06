@@ -1,134 +1,92 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { navigationRefresher } from "../../../../shared-code/src/utils/navigationCounts";
+import { useAuth } from "@ebike/shared-code/hooks";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowLeftRight, ArrowRight, CalendarDays, CheckCheck, RefreshCw } from "lucide-react";
 import { notificationAPI } from "@ebike/shared-code/api";
 import type { UserNotification } from "@ebike/shared-code/types";
-import {useNavigate} from "react-router-dom";
-import {useMarketplaceNotifications} from "../../hooks/useMarketplaceNotifications";
-import SectionShell from "../../components/common/SectionShell";
-
-const typeLabel: Record<string, string> = {
-  MARKETPLACE:"Marketplace",
-  ORDER_STATUS: "Đơn hàng",
-  PAYMENT_SUCCESS: "Thanh toán thành công",
-  PAYMENT_FAILED: "Thanh toán thất bại"
-};
-
-const replaceText = (value: string, search: string, replacement: string) => value.split(search).join(replacement);
-
-const normalizeNotificationText = (value: string) =>
-  [
-    ["Don hang", "Đơn hàng"],
-    ["Thanh toan", "Thanh toán"],
-    ["Cap nhat don hang", "Cập nhật đơn hàng"],
-    ["Da nhan don hang", "Đã nhận đơn hàng"],
-    ["thanh cong", "thành công"],
-    ["that bai", "thất bại"],
-    [" da duoc tao va dang cho xac nhan", " đã được tạo và đang chờ xác nhận"],
-    [" da chuyen sang trang thai PENDING", " đã chuyển sang trạng thái chờ xác nhận"],
-    [" da chuyen sang trang thai CONFIRMED", " đã chuyển sang trạng thái đã xác nhận"],
-    [" da chuyen sang trang thai CANCELLATION_REQUESTED", " đã chuyển sang trạng thái đang chờ duyệt hủy"],
-    [" da chuyen sang trang thai PROCESSING", " đã chuyển sang trạng thái đang xử lý"],
-    [" da chuyen sang trang thai SHIPPED", " đã chuyển sang trạng thái đang giao"],
-    [" da chuyen sang trang thai DELIVERED", " đã chuyển sang trạng thái đã giao"],
-    [" da chuyen sang trang thai CANCELLED", " đã chuyển sang trạng thái đã hủy"],
-    [" da thanh cong", " đã thành công"],
-    [" chua thanh cong", " chưa thành công"],
-    ["Vui long thu lai hoac chon hinh thuc khac", "Vui lòng thử lại hoặc chọn hình thức khác"]
-  ].reduce((text, [search, replacement]) => replaceText(text, search, replacement), value);
+import "../../styles/vehicle-viewings.css";
 
 const CustomerNotificationsPage = () => {
-  const navigate=useNavigate();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const refreshRef = useRef<() => void>(() => {});
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  const loadNotifications = async () => {
-    setLoading(true);
-    setError("");
-    try {
-      setNotifications(await notificationAPI.list());
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Không thể tải thông báo.");
-      setNotifications([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  const load = () => refreshRef.current();
   useEffect(() => {
-    void loadNotifications();
-  }, []);
-  useMarketplaceNotifications(true,()=>{void loadNotifications();});
-
-  const markAsRead = async (notification: UserNotification) => {
-    if (notification.read) {
-      return;
+    let active = true;
+    setNotifications([]);
+    setLoading(true);
+    const sync = navigationRefresher(async () => {
+      try { return await notificationAPI.list(); }
+      catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : "Không thể tải thông báo.");
+        throw cause;
+      }
+    }, items => { setNotifications(items); setError(""); });
+    const refresh = () => {
+      if (!document.hidden) void sync.refresh(true).finally(() => { if (active) setLoading(false); });
+    };
+    refreshRef.current = refresh;
+    refresh();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void sync.refresh().finally(() => { if (active) setLoading(false); });
+    }, 3000);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("navigation-counts-updated", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      active = false;
+      sync.dispose();
+      refreshRef.current = () => {};
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("navigation-counts-updated", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [user?.id]);
+  const open = async (notification: UserNotification) => {
+    if (!notification.read) {
+      try {
+        const updated = await notificationAPI.markAsRead(notification.id);
+        setNotifications(current => current.map(item => item.id === updated.id ? updated : item));
+        window.dispatchEvent(new Event("viewing-notifications-updated"));
+      } catch { /* Opening the appointment is still available if marking read fails. */ }
     }
-    try {
-      const updated = await notificationAPI.markAsRead(notification.id);
-      setNotifications((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-    } catch {
-      await loadNotifications();
-    }
+    if (notification.targetUrl?.startsWith("/") && !notification.targetUrl.startsWith("//")) navigate(notification.targetUrl);
   };
-
-  const markAllAsRead = async () => {
+  const markAll = async () => {
+    setBusy(true); setError("");
     try {
-      await notificationAPI.markAllAsRead();
-      await loadNotifications();
-    } catch (markError) {
-      setError(markError instanceof Error ? markError.message : "Không thể đánh dấu thông báo.");
-    }
+      const updated = await Promise.all(notifications.filter(item => !item.read).map(item => notificationAPI.markAsRead(item.id)));
+      const byId = new Map(updated.map(item => [item.id, item]));
+      setNotifications(current => current.map(item => byId.get(item.id) || item));
+      window.dispatchEvent(new Event("viewing-notifications-updated"));
+    } catch (err) { setError(err instanceof Error ? err.message : "Chưa thể đánh dấu thông báo đã đọc."); }
+    finally { setBusy(false); }
   };
-
-  return (
-    <SectionShell
-      eyebrow="Thông báo"
-      title="Thông báo Marketplace và đơn hàng"
-      description="Theo dõi tin đăng, tin nhắn, lịch hẹn, giao dịch và phản hồi hỗ trợ."
-    >
-      <div className="px-6 py-8">
-        <div className="mb-5 flex justify-end">
-          <button type="button" onClick={markAllAsRead} className="btn-secondary text-sm">
-            Đánh dấu tất cả đã đọc
-          </button>
-        </div>
-
-        {loading ? (
-          <div className="rounded-lg bg-gray-50 p-6 text-center text-gray-600">Đang tải thông báo...</div>
-        ) : error ? (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-center text-red-700">{error}</div>
-        ) : notifications.length === 0 ? (
-          <div className="rounded-lg bg-gray-50 p-6 text-center text-gray-600">Bạn chưa có thông báo nào.</div>
-        ) : (
-          <div className="space-y-3">
-            {notifications.map((notification) => (
-              <button
-                key={notification.id}
-                type="button"
-                onClick={() => {void markAsRead(notification);if(notification.targetUrl)navigate(notification.targetUrl);}}
-                className={`w-full rounded-lg border p-5 text-left transition hover:bg-black/5 ${
-                  notification.read ? "border-outline-variant/15 bg-white" : "border-primary/25 bg-primary/5"
-                }`}
-              >
-                <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                  <div>
-                    <span className="inline-block rounded-full bg-white px-3 py-1 text-xs font-semibold text-primary">
-                      {typeLabel[notification.type] || notification.type}
-                    </span>
-                    <h2 className="mt-3 text-xl font-bold text-foreground">{normalizeNotificationText(notification.title)}</h2>
-                    <p className="mt-2 leading-6 text-muted-foreground">{normalizeNotificationText(notification.message)}</p>
-                  </div>
-                  <div className="text-sm text-muted-foreground">
-                    {new Date(notification.createdAt).toLocaleString("vi-VN")}
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    </SectionShell>
-  );
+  const unread = notifications.filter(item => !item.read).length;
+  return <div className="viewing-page"><div className="viewing-shell max-w-5xl">
+    <header className="viewing-heading"><div><span className="viewing-eyebrow"><CalendarDays size={16} />MOTIONX · THÔNG BÁO</span>
+      <h1>Thông báo của bạn</h1><p>Yêu cầu mới, phản hồi, lịch xem xe và tiến độ trao đổi của bạn.</p></div>
+      <div className="viewing-actions"><Link to="/viewings" className="viewing-secondary"><CalendarDays size={17} />Lịch xem xe</Link><Link to="/exchanges" className="viewing-secondary"><ArrowLeftRight size={17} />Trao đổi xe</Link></div></header>
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-500">{unread ? unread + " thông báo chưa đọc" : "Bạn đã xem hết thông báo"}</p>
+      <div className="viewing-actions"><button type="button" className="viewing-secondary" onClick={() => void load()} disabled={loading}><RefreshCw size={16} />Làm mới</button>
+        <button type="button" className="viewing-secondary" onClick={() => void markAll()} disabled={busy || !unread}><CheckCheck size={17} />Đánh dấu đã đọc</button></div></div>
+    {error && <p role="alert" className="viewing-alert mb-5">{error}</p>}
+    {loading ? <div className="viewing-empty" role="status">Đang tải thông báo...</div>
+      : !notifications.length ? <section className="viewing-empty"><CalendarDays size={40} /><h2>Chưa có thông báo</h2><p>Khi có yêu cầu mới hoặc phản hồi, thông báo sẽ xuất hiện tại đây.</p><Link to="/exchanges" className="viewing-primary">Xem đề nghị trao đổi</Link></section>
+      : <div className="space-y-3">{notifications.map(notification => <button key={notification.id} type="button" onClick={() => void open(notification)}
+        className={"w-full rounded-2xl border p-5 text-left transition hover:border-violet-400 hover:shadow-sm " + (notification.read ? "border-slate-200 bg-white" : "border-violet-300 bg-violet-50")}>
+        <div className="flex items-start gap-4"><span className="mt-1 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-100 text-violet-700">{notification.type === "EXCHANGE" ? <ArrowLeftRight size={20} /> : <CalendarDays size={20} />}</span>
+          <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="text-xs font-bold text-violet-600">{notification.type === "EXCHANGE" ? "Trao đổi xe" : notification.type === "APPOINTMENT" ? "Lịch xem xe" : "Thông báo"}</span>{!notification.read && <span className="rounded-full bg-violet-600 px-2 py-0.5 text-[10px] font-bold text-white">Mới</span>}</div>
+            <h2 className="mt-2 text-base font-extrabold text-slate-900">{notification.title}</h2><p className="mt-2 text-sm leading-6 text-slate-600">{notification.message}</p>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3"><time className="text-xs text-slate-400">{new Date(notification.createdAt).toLocaleString("vi-VN")}</time>
+              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-violet-700">{notification.type === "EXCHANGE" ? "Xem trao đổi" : notification.type === "APPOINTMENT" ? "Xem lịch hẹn" : "Xem chi tiết"}<ArrowRight size={15} /></span></div></div>
+        </div></button>)}</div>}
+  </div></div>;
 };
-
 export default CustomerNotificationsPage;

@@ -173,6 +173,20 @@ public class MarketplaceListingService {
         return ids.stream().map(listingRepository::findById).flatMap(java.util.Optional::stream).map(this::toResponse).toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> myReports(String username) {
+        return jdbcTemplate.queryForList("""
+            select r.id, l.public_id as "listingPublicId", l.title as "listingTitle", l.status as "listingStatus",
+                r.reason, r.status, r.resolution, r.resolution_note as "resolutionNote",
+                r.created_at as "createdAt", r.resolved_at as "resolvedAt"
+            from marketplace.listing_reports r
+            join marketplace.vehicle_listings l on l.id = r.listing_id
+            join ebike_auth.users u on u.id = r.reporter_id
+            where u.username = ?
+            order by r.created_at desc, r.id desc
+            """, username);
+    }
+
     @Transactional
     public Map<String, Object> report(String username, UUID publicId, Map<String, String> body) {
         VehicleListing listing = listingRepository.findByPublicId(publicId)

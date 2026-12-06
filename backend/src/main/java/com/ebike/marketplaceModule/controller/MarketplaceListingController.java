@@ -70,6 +70,11 @@ public class MarketplaceListingController {
         return service.favoriteListings(auth.getName());
     }
 
+    @GetMapping("/reports/mine")
+    public List<Map<String, Object>> myReports(Authentication auth) {
+        return service.myReports(auth.getName());
+    }
+
     @PostMapping("/listings/{publicId}/report")
     public Map<String, Object> report(Authentication auth, @PathVariable UUID publicId, @RequestBody Map<String, String> body) {
         return service.report(auth.getName(), publicId, body);

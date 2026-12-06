@@ -14,7 +14,7 @@ const managerNavItems = [
 const quickAccessItems = [
   { to: "/", label: "Trang chủ", icon: Home, end: true },
   { to: "/products", label: "Mẫu xe", icon: ExternalLink },
-  { to: "/customer/profile", label: "Hồ sơ khách hàng", icon: User }
+  { to: "/profile", label: "Hồ sơ của tôi", icon: User }
 ];
 
 const ManagerSidebar = () => {

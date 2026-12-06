@@ -1,7 +1,5 @@
-import {communityAPI,errorMessage} from "../services/community";
-import {ReportButton,actionButton} from "../components/CommunityActions";
 import { useAuth } from "@ebike/shared-code/hooks";
-import { FileText, ImagePlus, MapPin, MessageCircle, Search, Send, X, ZoomIn } from "lucide-react";
+import { FileText, ImagePlus, MapPin, MessageCircle, Phone, Search, Send, X, ZoomIn } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import {
@@ -34,6 +32,7 @@ const MarketplaceMessagesPage = () => {
   const messagesListRef = useRef<HTMLDivElement | null>(null);
   const allowAutoScrollRef = useRef(true);
   const activeConversation = conversations.find((item) => item.publicId === selected);
+  const contactPhone = activeConversation?.otherPhone?.trim();
   const filteredConversations = useMemo(() => conversations.filter((item) => {
     const matches = `${item.otherName} ${item.listingTitle}`.toLowerCase().includes(query.toLowerCase());
     return matches && (!unreadOnly || item.unreadCount > 0);
@@ -241,7 +240,10 @@ const MarketplaceMessagesPage = () => {
                 <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-violet-100 font-bold text-violet-700">
                   {activeConversation.otherAvatarUrl ? <img src={resolveMarketplaceMediaUrl(activeConversation.otherAvatarUrl)} alt="" className="h-full w-full object-cover" /> : activeConversation.otherName.charAt(0)}
                 </div>
-                <div className="min-w-0 flex-1"><p className="font-extrabold">{activeConversation.otherName}</p><p className="truncate text-xs text-slate-500">{activeConversation.listingTitle}</p></div>
+                <div className="min-w-0 flex-1"><p className="font-extrabold">{activeConversation.otherName}</p><p className="truncate text-xs text-slate-500">{activeConversation.listingTitle}</p>
+                  {contactPhone ? <a href={`tel:${contactPhone.replace(/[^\d+]/g, "")}`} className="mt-1 inline-flex items-center gap-1.5 text-sm font-bold text-violet-700 hover:underline"><Phone size={14} />{contactPhone}</a>
+                    : <p className="mt-1 text-xs text-slate-400">Đối phương chưa cập nhật số điện thoại</p>}
+                </div>
                 <Link to={`/listing/${activeConversation.listingPublicId}`} className="hidden items-center gap-3 rounded-xl bg-violet-50 p-2 pr-4 sm:flex">
                   {activeConversation.listingImageUrl ? <img src={resolveMarketplaceMediaUrl(activeConversation.listingImageUrl)} alt="" className="h-10 w-12 rounded-lg object-cover" /> : null}
                   <span><b className="block max-w-48 truncate text-xs">{activeConversation.listingTitle}</b>{activeConversation.listingPrice ? <span className="text-xs font-bold text-violet-700">{formatMarketplacePrice(activeConversation.listingPrice)}</span> : null}</span>
@@ -249,7 +251,6 @@ const MarketplaceMessagesPage = () => {
               </div>
             ) : null}
             {otherTyping ? <div className="border-b border-violet-50 bg-violet-50/50 px-5 py-2 text-xs font-semibold text-violet-700">{activeConversation?.otherName} đang gõ<span className="animate-pulse">...</span></div> : null}
-            {activeConversation&&<div className="flex flex-wrap gap-2 border-b bg-white p-3"><button className={actionButton} onClick={async()=>{try{await communityAPI.block(activeConversation.otherId,!activeConversation.blocked);setConversations(await marketplaceAPI.conversations());}catch(e){setError(errorMessage(e));}}}>{activeConversation.blocked?"Bỏ chặn người dùng":"Chặn người dùng"}</button><ReportButton type="USER" target={String(activeConversation.otherId)}/>{activeConversation.blocked&&<p className="text-sm text-amber-700">Một bên đã chặn liên hệ. Không thể gửi tin mới.</p>}</div>}
             <div ref={messagesListRef} onScroll={() => { const element = messagesListRef.current; if (element) allowAutoScrollRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 100; }} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-5 sm:p-7">
               {selected ? (
                 messages.map((message) => {
@@ -267,7 +268,6 @@ const MarketplaceMessagesPage = () => {
                         >
                           {message.senderName}
                         </p>
-                        {!mine&&<ReportButton type="MESSAGE" target={message.publicId}/>}
                         {message.messageType === "IMAGE" && message.attachmentUrl ? <button type="button" onClick={() => setPreviewImage(resolveMarketplaceMediaUrl(message.attachmentUrl!))} className="group relative mt-2 block overflow-hidden rounded-xl"><img src={resolveMarketplaceMediaUrl(message.attachmentUrl)} alt={message.fileName || "Ảnh"} className="max-h-72 object-contain" /><span className="absolute inset-0 grid place-items-center bg-black/0 text-white opacity-0 transition group-hover:bg-black/25 group-hover:opacity-100"><ZoomIn size={28} /></span></button> : null}
                         {message.messageType === "VIDEO" && message.attachmentUrl ? <video src={resolveMarketplaceMediaUrl(message.attachmentUrl)} controls className="mt-2 max-h-72 rounded-xl" /> : null}
                         {message.messageType === "DOCUMENT" && message.attachmentUrl ? <a href={resolveMarketplaceMediaUrl(message.attachmentUrl)} target="_blank" rel="noreferrer" className="mt-2 flex items-center gap-2 rounded-xl bg-white/15 p-3 font-semibold"><FileText size={20} />{message.fileName || "Tải tệp đính kèm"}</a> : null}

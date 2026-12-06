@@ -2,7 +2,26 @@
   "expo": {
     "name": "MOTIONX Mobile",
     "slug": "ebike-mobile",
-    "version": "1.0.0",
-    "orientation": "portrait"
+    "version": "1.0.2",
+    "orientation": "portrait",
+    "scheme": "motionx",
+    "android": {
+      "package": "com.motionx.marketplace",
+      "versionCode": 3,
+      "permissions": ["android.permission.POST_NOTIFICATIONS"]
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-document-picker",
+      ["expo-image-picker", {
+        "photosPermission": "MOTIONX cần truy cập ảnh để đăng tin và gửi hình ảnh.",
+        "cameraPermission": "MOTIONX cần máy ảnh để chụp ảnh xe và gửi tin nhắn.",
+        "microphonePermission": "MOTIONX cần micrô khi bạn quay video gửi trong tin nhắn."
+      }],
+      ["expo-location", {
+        "locationWhenInUsePermission": "MOTIONX cần vị trí khi bạn chọn chia sẻ địa điểm.",
+        "isAndroidBackgroundLocationEnabled": false
+      }]
+    ]
   }
 }
