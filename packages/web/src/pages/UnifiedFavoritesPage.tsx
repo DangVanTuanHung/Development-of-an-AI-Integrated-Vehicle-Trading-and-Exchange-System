@@ -15,6 +15,7 @@ const UnifiedFavoritesPage = () => {
 
   useEffect(() => {
     if (!isAuthenticated) {
+      setListingsError(false);
       setListings([]);
       setListingsLoading(false);
       return;
