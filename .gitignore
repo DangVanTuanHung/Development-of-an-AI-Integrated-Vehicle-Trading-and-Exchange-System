@@ -62,3 +62,11 @@ backend/data-backup/ebike_db_*.sql
 
 # Expo local metadata
 packages/mobile/.expo/
+
+# Android wrapper and local signing files
+!packages/mobile/android/gradle/wrapper/gradle-wrapper.jar
+*.keystore
+*.jks
+*.p12
+*.apk
+*.aab
