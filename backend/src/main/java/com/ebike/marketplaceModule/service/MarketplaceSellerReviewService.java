@@ -86,6 +86,31 @@ public class MarketplaceSellerReviewService {
         return Map.of("seller", seller, "summary", summary, "reviews", reviews);
     }
 
+    @Transactional(readOnly = true)
+    public Map<String, Object> followStatus(String username, Long sellerId) {
+        Long followerId = username == null ? null : requireUser(username).getId();
+        one("select id from ebike_auth.users where id = ? and is_active = true", sellerId);
+        return jdbc.queryForMap("""
+            select count(*) as "followerCount",
+                coalesce(bool_or(follower_id = ?), false) as following
+            from marketplace.seller_follows
+            where seller_id = ?
+            """, followerId, sellerId);
+    }
+
+    @Transactional
+    public Map<String, Object> follow(String username, Long sellerId, boolean following) {
+        Long followerId = requireUser(username).getId();
+        if (followerId.equals(sellerId)) throw badRequest("Bạn không thể theo dõi chính mình.");
+        if (following) {
+            one("select id from ebike_auth.users where id = ? and is_active = true", sellerId);
+            jdbc.update("insert into marketplace.seller_follows(follower_id, seller_id) values (?, ?) on conflict do nothing", followerId, sellerId);
+        } else {
+            jdbc.update("delete from marketplace.seller_follows where follower_id = ? and seller_id = ?", followerId, sellerId);
+        }
+        return followStatus(username, sellerId);
+    }
+
     private Map<String, Object> review(Long id) {
         return one("""
             select r.public_id as "publicId", r.rating, r.comment,
