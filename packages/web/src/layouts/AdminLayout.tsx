@@ -49,7 +49,7 @@ const AdminLayout = () => {
           className="mt-5 flex items-center gap-3 rounded-lg border border-slate-100 px-4 py-3 text-sm font-semibold text-slate-600 transition hover:border-[#0051c3]/20 hover:bg-blue-50/50 hover:text-[#0051c3]"
         >
           <Home className="h-4 w-4" />
-          <span>Trang chu</span>
+          <span>Trang ch?</span>
         </NavLink>
       </div>
 
@@ -101,10 +101,10 @@ const AdminLayout = () => {
           <NavLink
             to="/"
             className="hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-500 transition hover:bg-slate-50 hover:text-[#0051c3] sm:flex"
-            title="Ve trang chu"
+            title="V? trang ch?"
           >
             <Home className="h-4 w-4" />
-            <span>Trang chu</span>
+            <span>Trang ch?</span>
           </NavLink>
 
           <NotificationBell enabled={isAuthenticated} />
@@ -121,7 +121,7 @@ const AdminLayout = () => {
             to="/"
             className="whitespace-nowrap rounded-lg bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-600"
           >
-            Trang chu
+            Trang ch?
           </NavLink>
           {adminNavItems.map((item) => (
             <NavLink
