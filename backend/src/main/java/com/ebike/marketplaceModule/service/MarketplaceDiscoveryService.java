@@ -29,7 +29,14 @@ public class MarketplaceDiscoveryService {
    String value=f.get(key);if(value==null||value.isBlank())continue;BigDecimal number;try{number=new BigDecimal(value);if(number.signum()<0||number.precision()>18||number.scale()>2||(!key.endsWith("Price")&&number.stripTrailingZeros().scale()>0))throw new IllegalArgumentException();}catch(Exception e){throw bad("Giá/năm/quãng đường không hợp lệ.");}
    sql.append(" and ").append(key.endsWith("Price")?"l.price":key.endsWith("Year")?"d.manufacture_year":"d.mileage_km").append(key.startsWith("min")?">=?":"<=?");values.add(number);
   }
-  String query=f.get("q");if(query!=null&&!query.isBlank()){if(query.length()>200)throw bad("Từ khóa quá dài.");sql.append(" and (concat_ws(' ',l.title,l.description,b.name,m.name) ilike ?)");values.add("%"+query.trim().replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%");}
+  String query=f.get("q");
+  if(query!=null&&!query.isBlank()){
+   if(query.length()>200)throw bad("Từ khóa quá dài.");
+   for(String term:query.trim().split("\s+")){
+    sql.append(" and (concat_ws(' ',l.title,l.description,b.name,m.name,l.province,l.district) ilike ?)");
+    values.add("%"+term.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%");
+   }
+  }
   return sql.toString();
  }
  private String from(){return " from marketplace.vehicle_listings l left join marketplace.vehicle_details d on d.listing_id=l.id left join marketplace.vehicle_brands b on b.id=l.brand_id left join marketplace.vehicle_models m on m.id=l.model_id";}
