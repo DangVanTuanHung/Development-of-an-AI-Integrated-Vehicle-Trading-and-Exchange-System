@@ -26,6 +26,7 @@ public class MarketplaceCatalogController {
  @PostMapping("/{kind}") @Transactional
  public Map<String,Object> save(Authentication auth,@PathVariable String kind,@RequestBody Entry entry) {
   String table=table(kind);
+  try {
   if(entry.name()==null || entry.name().isBlank() || entry.name().length()>120 || entry.slug()==null || !entry.slug().matches("[a-z0-9]+(?:-[a-z0-9]+)*") || entry.slug().length()>140 || entry.active()==null)
    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Tên tối đa 120 ký tự, mã gồm chữ thường, số và dấu gạch ngang");
   Long id=entry.id();
@@ -41,5 +42,8 @@ public class MarketplaceCatalogController {
   }
   AdminAuditLog log=new AdminAuditLog();log.setActor(auth.getName());log.setAction("CATALOG_SAVE");log.setTarget(kind+" #"+id+" "+entry.name());log.setIpAddress("system");audit.save(log);
   return Map.of("id",id);
+  } catch(org.springframework.dao.DuplicateKeyException duplicate) {
+   throw new ResponseStatusException(HttpStatus.CONFLICT,"Tên hoặc mã danh mục đã tồn tại.");
+  }
  }
 }
