@@ -90,8 +90,10 @@ export const marketplaceAPI = {
     (await apiClient.get<MarketplaceSellerProfile>(`/marketplace/sellers/${sellerId}`)).data,
   reviewSeller: async (sellerId: number | string, payload: MarketplaceSellerReviewInput) =>
     (await apiClient.post<{ created: boolean }>(`/marketplace/sellers/${sellerId}/reviews`, payload)).data,
-  toggleSellerFollow: async (sellerId: number | string) =>
-    (await apiClient.post<{ following: boolean; followerCount: number }>(`/marketplace/sellers/${sellerId}/follow`)).data,
+  setSellerFollow: async (sellerId: number | string, following: boolean) =>
+    (await apiClient.request<{ following: boolean; followerCount: number }>({
+      url: `/marketplace/sellers/${sellerId}/follow`, method: following ? "PUT" : "DELETE",
+    })).data,
   editListing: async (id: string, payload: Record<string, unknown>) =>
     (await apiClient.post<MarketplaceListing>(`/marketplace/listings/${id}/edit`, payload)).data,
   removeListingImage: async (id: string, url: string) =>

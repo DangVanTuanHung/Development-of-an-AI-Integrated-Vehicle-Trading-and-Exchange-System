@@ -77,7 +77,7 @@ export default function MarketplaceSellerProfilePage() {
     }
     setFollowSaving(true); setFollowStatus("");
     try {
-      const result = await marketplaceAPI.toggleSellerFollow(profile.id);
+      const result = await marketplaceAPI.setSellerFollow(profile.id, !profile.following);
       setProfile(value => value ? { ...value, following: result.following, followerCount: result.followerCount } : value);
     } catch {
       setFollowStatus("Không thể cập nhật theo dõi lúc này.");
