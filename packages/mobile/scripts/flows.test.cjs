@@ -81,6 +81,60 @@ async function press(tree, label) { await act(async () => { const nodes = tree.r
 async function nativeInput(tree, label, value) { await act(async () => { const field = tree.root.findAllByType('TextInput').find(node => node.props.accessibilityLabel === label); assert.ok(field, `Input ${label} exists`); field.props.onChangeText(value); await flush(); }); }
 
 (async () => {
+  await test('comparison budgets and needs never cross signed-in account boundaries', async () => {
+    const previousStorage = global.sessionStorage;
+    const data = new Map();
+    global.sessionStorage = { getItem: key => data.get(key) || null, setItem: (key, value) => data.set(key, value) };
+    try {
+      const { saveComparisonSession, readComparisonSession } = require('../../web/src/services/comparisonSession');
+      const session = { budget: '30000000', needs: 'Đi làm', priority: 'BALANCED', analysis: null, scrollTop: 120 };
+      saveComparisonSession('isolation-vehicle', session, 'account-a');
+      assert.equal(readComparisonSession('isolation-vehicle', 'account-a').needs, 'Đi làm');
+      assert.equal(readComparisonSession('isolation-vehicle', 'account-b'), null);
+      assert.equal(readComparisonSession('isolation-vehicle'), null);
+      saveComparisonSession('isolation-vehicle', { ...session, budget: '90000000' }, 'account-b');
+      assert.equal(readComparisonSession('isolation-vehicle', 'account-a').budget, '30000000');
+      assert.equal(readComparisonSession('isolation-vehicle', 'account-b').budget, '90000000');
+    } finally { global.sessionStorage = previousStorage; }
+  });
+  await test('comparison selection persists and restores without overwriting newer choices', async () => {
+    const Saved = require('../src/SavedComparison').default;
+    let restored;
+    handle = async (url, token, options = {}) => options.body ? {} : url.endsWith('/comparison') ? ['one'] : listing;
+    const props = { token: 'comparison-test', selected: [listing], onSelect(items) { restored = items; } };
+    const tree = await render(Saved, props);
+    await action(tree, 'Lưu danh sách vào tài khoản');
+    assert.deepEqual(calls.find(call => call.body).body, { ids: ['one'] });
+    await action(tree, 'Mở danh sách đã lưu');
+    assert.deepEqual(restored.map(item => item.publicId), ['one']);
+    let resolve;
+    restored = undefined;
+    handle = async url => url.endsWith('/comparison') ? new Promise(done => { resolve = done; }) : listing;
+    await action(tree, 'Mở danh sách đã lưu');
+    await act(async () => { tree.update(React.createElement(Saved, { ...props, selected: [{ ...listing, publicId: 'two' }] })); await flush(); });
+    await act(async () => { resolve(['one']); await flush(); });
+    assert.equal(restored, undefined);
+    await dispose(tree);
+  });
+  await test('catalog tab changes discard late responses and filters support Vietnamese names', async () => {
+    const { filterVehicleCatalog } = require('../../shared-code/src/utils/vehicleCatalog');
+    const catalog = [{ id: 1, name: 'Ô tô điện', slug: 'oto-dien', active: true, brand_id: 4, category_id: 9 },
+      { id: 2, name: 'Xe tải', slug: 'xe-tai', active: false, brand_id: 5, category_id: 9 }];
+    assert.deepEqual(filterVehicleCatalog(catalog, 'o to', 'active').map(row => row.id), [1]);
+    assert.deepEqual(filterVehicleCatalog(catalog, '', '', '5', '9').map(row => row.id), [2]);
+    let oldResolve;
+    let first = true;
+    handle = async url => {
+      if (url.endsWith('/categories') && first) { first = false; return new Promise(resolve => { oldResolve = resolve; }); }
+      return url.endsWith('/brands') ? [{ id: 4, name: 'Brand latest', slug: 'brand', active: true }] : [];
+    };
+    const tree = await render(AdminCatalog, { token: 'catalog-test' });
+    await act(async () => { tree.root.findAllByType(Choices).find(node => !node.props.label).props.onChange('brands'); await flush(); });
+    await act(async () => { oldResolve([{ id: 99, name: 'Stale category', slug: 'stale', active: true }]); await flush(); });
+    assert.equal(tree.root.findAllByType(Action).some(node => node.props.title === 'Sửa Stale category'), false);
+    assert.ok(tree.root.findAllByType(Action).some(node => node.props.title === 'Sửa Brand latest'));
+    await dispose(tree);
+  });
   await test('recent vehicles require confirmation and clear only the signed-in history', async () => {
     const Recent = require('../src/RecentViews').default;
     handle = async (url, token, options = {}) => options.method === 'DELETE' ? {} : [listing];

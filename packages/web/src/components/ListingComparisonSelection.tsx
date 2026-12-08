@@ -1,4 +1,5 @@
-import { createContext, type MouseEvent, type PropsWithChildren, useContext, useState } from "react";
+import { createContext, type MouseEvent, type PropsWithChildren, useContext, useEffect, useState } from "react";
+import { useAuth } from "@ebike/shared-code/hooks";
 import { Check, GitCompareArrows, Plus, X } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { type MarketplaceListing, resolveMarketplaceMediaUrl } from "../services/marketplace";
@@ -7,9 +8,9 @@ import "../styles/listing-comparison.css";
 
 type SelectedListing = Pick<MarketplaceListing, "publicId" | "title" | "imageUrl">;
 const storageKey = "motionx-listing-comparison-v1";
-function readSelection(): SelectedListing[] {
+function readSelection(key: string): SelectedListing[] {
   try {
-    const data: unknown = JSON.parse(localStorage.getItem(storageKey) || "[]");
+    const data: unknown = JSON.parse(localStorage.getItem(key) || "[]");
     if (!Array.isArray(data)) return [];
     const seen = new Set<string>();
     return data.filter((item): item is SelectedListing => {
@@ -26,12 +27,21 @@ const SelectionContext = createContext<{
 } | null>(null);
 
 export function ListingComparisonProvider({ children }: PropsWithChildren) {
-  const [selected, setSelected] = useState(readSelection);
+  const { user, isAuthenticated } = useAuth();
+  const key = storageKey + ":" + (isAuthenticated ? String(user?.id || "pending") : "guest");
+  const [selection, setSelection] = useState(() => ({ key, items: readSelection(key) }));
+  const selected = selection.key === key ? selection.items : readSelection(key);
+  const setSelected = (items: SelectedListing[]) => setSelection({ key, items });
+  useEffect(() => {
+    const sync = (event: StorageEvent) => { if (event.key === key || event.key === null) setSelection({ key, items: readSelection(key) }); };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [key]);
   const [message, setMessage] = useState("");
   const replace = (items: SelectedListing[]) => {
     const next = items.slice(0, 3).map(({ publicId, title, imageUrl }) => ({ publicId, title, imageUrl }));
     setSelected(next); setMessage("");
-    try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* Selection still works in this tab. */ }
+    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* Selection still works in this tab. */ }
   };
   const remove = (id: string) => replace(selected.filter(item => item.publicId !== id));
   const toggle = (listing: SelectedListing) => {

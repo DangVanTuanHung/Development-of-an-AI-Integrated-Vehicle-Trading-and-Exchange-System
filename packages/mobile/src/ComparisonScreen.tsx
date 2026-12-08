@@ -5,6 +5,7 @@ import { Action, Choices, ErrorNotice, Input, Loading, Screen, errorMessage, ui 
 import { ComparisonTable, RecommendationCard, SelectedVehicle, VehiclePhoto } from "./ComparisonPresentation";
 import { recommendFromFacts } from "./comparisonInsights";
 import Icon from "./Icon";
+import SavedComparison from "./SavedComparison";
 
 type Comparison = { listings: Listing[] };
 type Analysis = { aiUsed: boolean; statusMessage: string; recommendedPublicId?: string | null; recommendationReasons: string[]; highlights: string[]; caveats: string[]; assessments: { publicId: string; advantages: string[]; limitations: string[]; missingData: string[] }[] };
@@ -68,6 +69,7 @@ export default function ComparisonScreen({ token, selected, onSelect, onDetail }
   const choices = available.filter(item => !selected.some(value => value.publicId === item.publicId) && (item.title + " " + item.province).toLocaleLowerCase("vi").includes(search.toLocaleLowerCase("vi")));
   return <Screen title="So sánh xe" subtitle="Chọn 2–3 xe để đối chiếu thông số và nhận tư vấn lựa chọn từ AI.">
     <View style={s.aiIntro}><View style={s.aiTitle}><Icon name="sparkles" color="#6d28d9" /><Text style={s.aiTitleText}>So sánh xe tích hợp AI</Text></View><Text style={ui.muted}>AI phân tích ưu, nhược điểm và gợi ý xe phù hợp với ngân sách, nhu cầu của bạn.</Text></View>
+    {token ? <SavedComparison disabled={loading || analyzing} key={token} token={token} selected={selected} onSelect={onSelect} /> : null}
     <Action title={"Thêm xe (" + selected.length + "/3)"} onPress={() => setChooser(true)} disabled={selected.length >= 3 || analyzing} />
     {items.map((item, index) => <SelectedVehicle key={item.publicId} item={item} index={index} recommended={item.publicId === recommendation.publicId} disabled={analyzing} onRemove={() => onSelect(selected.filter(value => value.publicId !== item.publicId))} onDetail={() => onDetail(item.publicId)} />)}
     <ErrorNotice text={error} />{error ? <Action title="Thử tải lại" secondary onPress={() => setRetry(value => value + 1)} /> : null}

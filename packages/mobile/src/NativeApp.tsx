@@ -96,6 +96,8 @@ export default function NativeApp() {
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
   const previousToken = useRef<string | null>(null);
+  const comparisonLinkRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => comparisonLinkRequest.current?.abort(), [token]);
 
   useEffect(() => {
     if (previousToken.current === token) return;
@@ -111,16 +113,29 @@ export default function NativeApp() {
     favoriteVersion.current++;
   }, [token]);
 
-  const go = useCallback((next: Route) => { setError(""); setStack(current => [...current, next]); }, []);
-  const back = useCallback(() => { setError(""); setStack(current => current.length > 1 ? current.slice(0, -1) : current); }, []);
-  const reset = useCallback((next: Route) => { setError(""); setStack([next]); }, []);
+  const go = useCallback((next: Route) => { comparisonLinkRequest.current?.abort(); setError(""); setStack(current => [...current, next]); }, []);
+  const back = useCallback(() => { comparisonLinkRequest.current?.abort(); setError(""); setStack(current => current.length > 1 ? current.slice(0, -1) : current); }, []);
+  const reset = useCallback((next: Route) => { comparisonLinkRequest.current?.abort(); setError(""); setStack([next]); }, []);
   useEffect(() => { setReportOpen(false); }, [route.name, route.id]);
   const requireAuth = useCallback((next: Route) => { if (!token) { pendingRoute.current = next; go({ name: "auth" }); } else go(next); }, [token, go]);
   const openPath = useCallback((path: string, title: string) => {
     if (path.startsWith("/messages?")) { const id = new URLSearchParams(path.split("?")[1]).get("conversation"); return requireAuth(id ? { name: "thread", id } : { name: "messages" }); }
     if (path.startsWith("/viewings?")) { const params = new URLSearchParams(path.split("?")[1]); return requireAuth({ name: "viewings", id: params.get("listing") || undefined, path: params.get("request") || undefined }); }
     if (path.startsWith("/exchanges?")) { const params = new URLSearchParams(path.split("?")[1]); return requireAuth({ name: "exchanges", id: params.get("listing") || undefined, path: params.get("request") || undefined }); }
-    if (path.startsWith("/compare-listings?")) { const ids = (new URLSearchParams(path.split("?")[1]).get("ids") || "").split(",").filter(Boolean).slice(0, 3); if (!ids.length) return go({ name: "compare" }); void Promise.all(ids.map(id => request<Listing>("/marketplace/listings/" + encodeURIComponent(id), token))).then(items => { setComparisonItems(items); go({ name: "compare" }); }).catch(cause => setError(cause instanceof Error ? cause.message : "Không tải được các xe so sánh.")); return; }
+    if (path.startsWith("/compare-listings?")) {
+      comparisonLinkRequest.current?.abort();
+      const controller = new AbortController(); comparisonLinkRequest.current = controller;
+      const raw = (new URLSearchParams(path.split("?")[1]).get("ids") || "").split(",").filter(Boolean);
+      const ids = [...new Set(raw)];
+      if (ids.length > 3 || ids.some(id => !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))) {
+        setError("Liên kết so sánh cần từ 1 đến 3 mã xe hợp lệ."); return;
+      }
+      if (!ids.length) return go({ name: "compare" });
+      void Promise.all(ids.map(id => request<Listing>("/marketplace/listings/" + id, token, { signal: controller.signal })))
+        .then(items => { if (!controller.signal.aborted) { setComparisonItems(items); go({ name: "compare" }); } })
+        .catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Không tải được các xe so sánh."); });
+      return;
+    }
     const editMatch = path.match(/^\/sell\/([^/]+)\/edit$/); if (editMatch) return requireAuth({ name: "sell", id: editMatch[1] });
     const managerEdit = path.match(/^\/manager\/products\/([^/]+)\/edit$/); if (managerEdit) return requireAuth({ name: "sell", id: managerEdit[1] });
     if (path === "/manager/products/new") return requireAuth({ name: "sell" });
@@ -171,7 +186,7 @@ export default function NativeApp() {
     }
     if (path === "/chatbot") return go({ name: "chatbot" });
     go({ name: "web", path, title });
-  }, [go, requireAuth, reset]);
+  }, [go, requireAuth, reset, token]);
 
   useEffect(() => {
     SecureStore.getItemAsync("motionx.mobile.token").then(value => { setToken(value); setReady(true); }).catch(() => setReady(true));

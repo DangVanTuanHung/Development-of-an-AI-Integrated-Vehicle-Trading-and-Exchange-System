@@ -4,7 +4,7 @@ import RelatedMarketplaceListings from "../components/RelatedMarketplaceListings
 import MarketplaceSellerCard from "../components/MarketplaceSellerCard";
 import MarketplaceReportDialog from "../components/MarketplaceReportDialog";
 import { ArrowLeft, ArrowLeftRight, CalendarDays, Flag, Heart, MapPin, MessageCircle, Phone, Printer, ShieldCheck } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@ebike/shared-code/hooks";
 import {
@@ -34,6 +34,11 @@ const MarketplaceListingDetailPage = () => {
   const [phoneVisible, setPhoneVisible] = useState(false);
   const [activeImage, setActiveImage] = useState(0);
   const [saved, setSaved] = useState(false);
+  const [favoriteSaving, setFavoriteSaving] = useState(false);
+  const favoriteVersion = useRef(0);
+  const favoriteLock = useRef<string | null>(null);
+  const favoriteContext = String(user?.id || "guest") + "|" + id;
+  const currentFavoriteContext = useRef(favoriteContext); currentFavoriteContext.current = favoriteContext;
   const [actionStatus, setActionStatus] = useState("");
   const [reportOpen, setReportOpen] = useState(false);
   const [loanPercent, setLoanPercent] = useState(50);
@@ -57,11 +62,13 @@ const MarketplaceListingDetailPage = () => {
   useEffect(() => {
     let active = true;
     setSaved(false);
+    setFavoriteSaving(false); favoriteLock.current = null;
+    const captured = ++favoriteVersion.current;
     if (id && isAuthenticated) void marketplaceAPI.favoriteStatus(id)
-      .then(value => { if (active) setSaved(value.favorite); })
+      .then(value => { if (active && captured === favoriteVersion.current) setSaved(value.favorite); })
       .catch(() => undefined);
     return () => { active = false; };
-  }, [id, isAuthenticated]);
+  }, [id, isAuthenticated, user?.id]);
   useEffect(() => {
     if (isAuthenticated && listing && listing.publicId === id && ["PUBLISHED", "RESERVED", "SOLD", "EXCHANGED"].includes(listing.status))
       void marketplaceAPI.recordView(listing.publicId).catch(() => undefined);
@@ -250,20 +257,18 @@ const MarketplaceListingDetailPage = () => {
               </span>
               <button
                 aria-label="Yêu thích"
+                disabled={favoriteSaving}
+                aria-pressed={saved}
                 onClick={async () => {
+                  if (!isAuthenticated) { navigate("/auth", { state: { from: "/listing/" + listing.publicId } }); return; }
+                  if (favoriteLock.current === favoriteContext) return;
+                  const captured = favoriteContext;
+                  favoriteLock.current = captured; favoriteVersion.current++; setFavoriteSaving(true);
                   try {
-                    const value = await marketplaceAPI.setFavorite(
-                      listing.publicId, !saved,
-                    );
-                    setSaved(value.saved);
-                    setActionStatus(
-                      value.saved
-                        ? "Đã thêm vào yêu thích."
-                        : "Đã bỏ khỏi yêu thích.",
-                    );
-                  } catch {
-                    setActionStatus("Bạn cần đăng nhập để thêm vào yêu thích.");
-                  }
+                    const value = await marketplaceAPI.setFavorite(listing.publicId, !saved);
+                    if (currentFavoriteContext.current === captured) { setSaved(value.saved); setActionStatus(value.saved ? "Đã thêm vào yêu thích." : "Đã bỏ khỏi yêu thích."); }
+                  } catch { if (currentFavoriteContext.current === captured) setActionStatus("Chưa cập nhật được yêu thích. Hãy thử lại."); }
+                  finally { if (favoriteLock.current === captured) favoriteLock.current = null; if (currentFavoriteContext.current === captured) setFavoriteSaving(false); }
                 }}
                 className={`flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-bold transition ${saved ? "border-violet-600 bg-violet-600 text-white" : "border-violet-100 text-violet-700 hover:bg-violet-50"}`}
               >

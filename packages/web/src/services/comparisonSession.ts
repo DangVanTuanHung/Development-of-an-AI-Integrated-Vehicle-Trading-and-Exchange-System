@@ -35,10 +35,11 @@ function validAnalysis(value: unknown, idsKey: string): value is ComparisonAnaly
     && data.assessments.every(item => item && typeof item.publicId === "string"
       && strings(item.advantages) && strings(item.limitations) && strings(item.missingData));
 }
-export function readComparisonSession(idsKey: string): ComparisonSession | null {
+export function readComparisonSession(idsKey: string, accountScope = "guest"): ComparisonSession | null {
   if (!idsKey) return null;
+  const key = accountScope + ":" + idsKey;
   try {
-    const raw = sessionStorage.getItem(prefix + idsKey);
+    const raw = sessionStorage.getItem(prefix + key);
     if (raw) {
       const data = JSON.parse(raw) as ComparisonSession;
       if (typeof data.budget === "string" && typeof data.needs === "string" && priorities.has(data.priority)) {
@@ -47,10 +48,11 @@ export function readComparisonSession(idsKey: string): ComparisonSession | null 
       }
     }
   } catch { /* Private browsing or corrupt storage must not break comparisons. */ }
-  return memory.get(idsKey) || null;
+  return memory.get(key) || null;
 }
-export function saveComparisonSession(idsKey: string, session: ComparisonSession) {
+export function saveComparisonSession(idsKey: string, session: ComparisonSession, accountScope = "guest") {
   if (!idsKey) return;
-  memory.set(idsKey, session);
-  try { sessionStorage.setItem(prefix + idsKey, JSON.stringify(session)); } catch { /* Keep in-memory navigation support. */ }
+  const key = accountScope + ":" + idsKey;
+  memory.set(key, session);
+  try { sessionStorage.setItem(prefix + key, JSON.stringify(session)); } catch { /* Keep in-memory navigation support. */ }
 }

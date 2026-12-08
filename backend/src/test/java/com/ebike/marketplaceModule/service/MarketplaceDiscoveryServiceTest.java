@@ -40,4 +40,16 @@ class MarketplaceDiscoveryServiceTest {
   service.clearRecent("buyer");
   verify(db).update("delete from marketplace.recent_views where user_id=?",7L);
  }
-}
+ @Test void restoreComparisonDropsMalformedDuplicateAndHiddenEntries(){
+  UUID visible=UUID.randomUUID(),hidden=UUID.randomUUID();
+  when(users.actor("buyer")).thenReturn(7L);
+  when(db.queryForList("select listing_ids::text from marketplace.comparison_lists where user_id=?",String.class,7L))
+   .thenReturn(List.of("[\""+visible+"\",\"invalid\",\""+visible+"\",\""+hidden+"\"]"));
+  when(db.queryForObject(anyString(),eq(Integer.class),eq(visible))).thenReturn(1);
+  when(db.queryForObject(anyString(),eq(Integer.class),eq(hidden))).thenReturn(0);
+  assertEquals(List.of(visible.toString()),service.comparison("buyer"));
+ }
+ @Test void emptyComparisonCanBeSavedToClearSelection(){
+  assertEquals(List.of(),service.compare(List.of()));
+  verifyNoInteractions(db,users);
+ }}

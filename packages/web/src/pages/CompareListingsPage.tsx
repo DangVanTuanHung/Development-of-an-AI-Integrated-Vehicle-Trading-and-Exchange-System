@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Car, Check, GitCompareArrows, LoaderCircle, Mess
 import { useAuth } from "@ebike/shared-code/hooks";
 import { marketplaceAPI, formatMarketplacePrice as money, resolveMarketplaceMediaUrl, type MarketplaceListing } from "../services/marketplace";
 import { listingComparisonAPI, comparisonUrl, conditionNames, fuelNames, transmissionNames, isListingId, type ComparisonAnalysis, type ComparisonPriority, type ListingComparison } from "../services/listingComparison";
+import SavedComparison from "../components/SavedComparison";
 import { useListingComparison } from "../components/ListingComparisonSelection";
 import { advantageLabel, pairInsights, customerComparisonText } from "../services/comparisonPresentation";
 import { comparisonSignature, readComparisonSession, saveComparisonSession } from "../services/comparisonSession";
@@ -39,13 +40,14 @@ export default function CompareListingsPage() {
   const [params, setParams] = useSearchParams();
   const { selected, replace, remove: removeStored, clear } = useListingComparison();
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const accountScope = isAuthenticated ? String(user?.id || "pending") : "guest";
   const rawIds = params.has("ids") ? params.get("ids") || "" : selected.map(item => item.publicId).join(",");
   const ids = rawIds.split(",").map(id => id.trim()).filter(Boolean);
   const idsKey = ids.join(",");
   const invalidIds = ids.length > 3 || new Set(ids).size !== ids.length || ids.some(id => !isListingId(id));
-  const [initialSession] = useState(() => readComparisonSession(idsKey));
-  const [sessionKey, setSessionKey] = useState(idsKey);
+  const [initialSession] = useState(() => readComparisonSession(idsKey, accountScope));
+  const [sessionKey, setSessionKey] = useState(accountScope + "|" + idsKey);
   const restoreScroll = useRef<number | null>(null);
   const [comparison, setComparison] = useState<ListingComparison | null>(null);
   const [single, setSingle] = useState<MarketplaceListing[]>([]);
@@ -66,8 +68,8 @@ export default function CompareListingsPage() {
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    const saved = readComparisonSession(idsKey);
-    setSessionKey(idsKey);
+    const saved = readComparisonSession(idsKey, accountScope);
+    setSessionKey(accountScope + "|" + idsKey);
     setBudget(saved?.budget || ""); setNeeds(saved?.needs || ""); setPriority(saved?.priority || "BALANCED");
     setAnalysis(null); setAnalysisError(""); setAnalyzing(false);
     restoreScroll.current = saved?.scrollTop ?? null;
@@ -92,21 +94,21 @@ export default function CompareListingsPage() {
     return () => { active = false; controller.abort(); };
     // Query IDs define the comparison; metadata updates must not refetch it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idsKey, invalidIds, reload]);
+  }, [idsKey, invalidIds, reload, accountScope]);
 
   useEffect(() => {
     return () => { analysisRequest.current?.abort(); };
-  }, [idsKey]);
+  }, [idsKey, accountScope]);
 
   useEffect(() => {
-    if (sessionKey !== idsKey || !comparison || loading || invalidIds) return;
+    if (sessionKey !== accountScope + "|" + idsKey || !comparison || loading || invalidIds) return;
     const persist = () => saveComparisonSession(idsKey, {
       budget, needs, priority, analysis, scrollTop: restoreScroll.current ?? window.scrollY,
-    });
+    }, accountScope);
     persist();
     window.addEventListener("scroll", persist, { passive: true });
     return () => window.removeEventListener("scroll", persist);
-  }, [idsKey, sessionKey, comparison, loading, invalidIds, budget, needs, priority, analysis]);
+  }, [idsKey, sessionKey, comparison, loading, invalidIds, budget, needs, priority, analysis, accountScope]);
 
   useEffect(() => {
     if (loading || !comparison || restoreScroll.current === null) return;
@@ -162,6 +164,10 @@ export default function CompareListingsPage() {
 
 
   return <div className="listing-comparison-page">
+    {isAuthenticated && <SavedComparison disabled={loading || invalidIds || analyzing} key={user?.id} onRestore={items => {
+      replace(items);
+      setParams(items.length ? { ids: items.map(item => item.publicId).join(",") } : {});
+    }} />}
     <div className="listing-comparison-shell">
       <Link to="/products" className="compare-back"><ArrowLeft size={16} />Khám phá phương tiện</Link>
       <header className="compare-heading">
