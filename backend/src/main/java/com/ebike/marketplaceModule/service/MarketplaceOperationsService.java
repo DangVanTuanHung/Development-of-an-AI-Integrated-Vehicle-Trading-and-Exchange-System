@@ -131,6 +131,11 @@ public class MarketplaceOperationsService {
         return trades.resolveDispute(username,id,"RESUME",note);
     }
 
+    @Transactional
+    public Map<String,Object> resolveDispute(String username, UUID id, String action, String note) {
+        return trades.resolveDispute(username, id, action, note);
+    }
+
     private void log(String actor,String action,String target) {
         AdminAuditLog entry=new AdminAuditLog(); entry.setActor(actor);entry.setAction(action);entry.setTarget(target.length()>255 ? target.substring(0,255) : target);entry.setIpAddress("system");audit.save(entry);
     }
