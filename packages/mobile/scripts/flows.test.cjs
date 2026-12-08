@@ -625,7 +625,9 @@ async function nativeInput(tree, label, value) { await act(async () => { const f
     await dispose(tree);
   });
   await test('handover waits for explicit user confirmation before completing a transaction', async () => {
-    const tx = { publicId: 'tx1', transactionNumber: 'TX1', listingTitle: 'Xe A', listingPublicId: 'vehicle-a', listingImageUrl: '/uploads/vehicle-a.jpg', buyerId: 1, sellerId: 2, agreedPrice: 100, depositAmount: 10, status: 'FULLY_PAID' };
+    const tx = { publicId: 'tx1', transactionNumber: 'TX1', listingTitle: 'Xe A', listingPublicId: 'vehicle-a', listingImageUrl: '/uploads/vehicle-a.jpg', buyerId: 1, sellerId: 2, agreedPrice: 100, depositAmount: 10, status: 'FULLY_PAID', handoverRevision: 4, handoverAt: '2030-01-10T10:00:00Z',
+      handoverLocation: 'Showroom', buyerAgreedAt: '2030-01-09T08:00:00Z',
+      sellerAgreedAt: '2030-01-09T09:00:00Z', handoverEvidenceCount: 1 };
     handle = async (url, _, options) => url.endsWith('/offers/mine') ? [{ publicId: 'offer1', listingTitle: 'Xe A', amount: 100, depositAmount: 10, status: 'ACCEPTED', sellerId: 2 }] : url.endsWith('/transactions/mine') ? [tx] : {};
     let opened;
     const tree = await render(Deals, { token: 'test', userId: 1, onExchanges() {}, onDetail(id) { opened = id; } });
@@ -639,8 +641,8 @@ async function nativeInput(tree, label, value) { await act(async () => { const f
     assert.equal(tree.root.findAllByType('Text').some(node => ['ACCEPTED', 'FULLY_PAID'].includes(text(node))), false);
     await action(tree, 'Xác nhận đã nhận xe');
     assert.equal(calls.some(call => call.url.endsWith('/handover/confirm')), false);
-    await act(async () => { lastAlert[2].find(button => button.text === 'Đã nhận xe').onPress(); await flush(); });
-    assert.ok(calls.some(call => call.url === '/marketplace/transactions/tx1/handover/confirm'));
+    await act(async () => { lastAlert[2].find(button => button.text === 'Xác nhận bàn giao').onPress(); await flush(); });
+    assert.deepEqual(calls.find(call => call.url === '/marketplace/transactions/tx1/handover/confirm').body, { revision: 4 });
     await dispose(tree);
   });
 })().catch(error => { console.error(error); process.exitCode = 1; });
