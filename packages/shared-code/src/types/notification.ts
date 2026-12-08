@@ -16,3 +16,9 @@ export interface UserNotification {
 export interface UnreadNotificationCountResponse {
   unreadCount: number;
 }
+
+export interface NotificationPage {
+  items: UserNotification[];
+  nextBeforeId: number | null;
+  unreadCount: number;
+}

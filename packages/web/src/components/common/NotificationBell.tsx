@@ -1,3 +1,4 @@
+import { internalNotificationTarget } from "../../../../shared-code/src/utils/notificationTargets";
 import { navigationRefresher } from "../../../../shared-code/src/utils/navigationCounts";
 import { useAuth } from "@ebike/shared-code/hooks";
 import { Bell } from "lucide-react";
@@ -147,7 +148,7 @@ const NotificationBell = ({ enabled, navigationUnread }: NotificationBellProps) 
       }
     }
     setOpen(false);
-    navigate(notification.targetUrl || "/notifications");
+    navigate(internalNotificationTarget(notification.targetUrl) ?? "/notifications");
   };
 
   const handleMarkAll = async () => {

@@ -637,9 +637,44 @@ async function nativeInput(tree, label, value) { await act(async () => { const f
     assert.equal(tree.root.findAllByType(Action).find(node => node.props.title === 'Bạn đã xác nhận · Chờ đối phương').props.disabled, true);
     await dispose(tree);
   });
+  await test('notification pagination filters unread and ignores destinations outside MOTIONX', async () => {
+    const newItem = { id: 5, title: 'Thông báo mới nhất', message: 'Yêu cầu mới', type: 'SUPPORT', read: false,
+      createdAt: '2026-11-16T06:00:00Z', targetUrl: '//example.test/open' };
+    const oldItem = { ...newItem, id: 3, title: 'Thông báo cũ', targetUrl: '/support?ticket=1', read: true };
+    let markAll = false;
+    handle = async url => {
+      if (url === '/notifications/read-all') { markAll = true; return []; }
+      if (url === '/notifications/5/read') return { ...newItem, read: true };
+      if (url.includes('beforeId=5')) return { items: [oldItem], nextBeforeId: null, unreadCount: 1 };
+      if (markAll && url.includes('unread=true')) return { items: [], nextBeforeId: null, unreadCount: 0 };
+      return { items: [newItem], nextBeforeId: 5, unreadCount: 1 };
+    };
+    let opened;
+    const tree = await render(Notifications, { token: 'test', onOpen: value => { opened = value; } });
+    await action(tree, 'Xem thêm thông báo');
+    assert.ok(calls.some(call => call.url.includes('beforeId=5')));
+    assert.ok(tree.root.findAllByType('Text').some(node => text(node) === 'Thông báo cũ'));
+    await press(tree, 'Thông báo mới nhất');
+    assert.equal(opened, undefined);
+    await press(tree, 'Thông báo cũ');
+    assert.equal(opened, '/support?ticket=1');
+    await act(async () => {
+      tree.root.findAllByType(Choices).find(node => node.props.label === 'Lọc thông báo').props.onChange('unread');
+      await flush();
+    });
+    assert.ok(calls.some(call => call.url.includes('unread=true')));
+    await action(tree, 'Đánh dấu tất cả đã đọc');
+    assert.equal(calls.filter(call => call.url === '/notifications/read-all' && call.method === 'PATCH').length, 1);
+    assert.ok(tree.root.findAllByType('Text').some(node => text(node) === 'Không có thông báo chưa đọc.'));
+    await dispose(tree);
+  });
+
   await test('notifications mark read before opening an exchange request deep link', async () => {
     let opened;
-    handle = async (url, _, options) => url === '/notifications' ? [{ id: 1, title: 'Đề nghị mới', message: 'Bạn có đề nghị trao đổi', type: 'EXCHANGE', read: false, createdAt: '2026-11-16T06:00:00Z', targetUrl: '/exchanges?request=ex1' }] : {};
+    const notification = { id: 1, title: 'Đề nghị mới', message: 'Bạn có đề nghị trao đổi', type: 'EXCHANGE', read: false,
+      createdAt: '2026-11-16T06:00:00Z', targetUrl: '/exchanges?request=ex1' };
+    handle = async url => url.startsWith('/notifications/page?') ? { items: [notification], nextBeforeId: null, unreadCount: 1 }
+      : { ...notification, read: true };
     const tree = await render(Notifications, { token: 'test', onOpen: value => { opened = value; } });
     await act(async () => { tree.root.findAllByType('Pressable').find(node => text(node).includes('Đề nghị mới')).props.onPress(); await flush(); });
     assert.equal(opened, '/exchanges?request=ex1'); assert.ok(calls.some(call => call.url === '/notifications/1/read' && call.method === 'PATCH'));
