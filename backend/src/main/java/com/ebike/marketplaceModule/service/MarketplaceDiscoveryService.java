@@ -44,10 +44,11 @@ public class MarketplaceDiscoveryService {
  }
  @Transactional
  public void save(String username,String name,Map<String,String> filters){
+  if(filters==null)throw bad("Bộ lọc không hợp lệ.");
   long actor=users.actor(username);
   db.queryForList("select id from ebike_auth.users where id=? for update",actor);
   if(name==null||name.isBlank()||name.length()>100)throw bad("Tên tìm kiếm từ 1 đến 100 ký tự.");
-  var clean=new LinkedHashMap<String,String>();for(String key:List.of("q","categoryId","brandId","modelId","province","condition","fuelType","minPrice","maxPrice","minYear","maxYear","maxMileage","sort"))if(filters.get(key)!=null&&!filters.get(key).isBlank())clean.put(key,filters.get(key));
+  var clean=new LinkedHashMap<String,String>();for(String key:List.of("q","categoryId","brandId","modelId","province","condition","fuelType","minPrice","maxPrice","minYear","maxYear","maxMileage","sort"))if(filters.get(key)!=null&&!filters.get(key).isBlank())clean.put(key,filters.get(key).trim());
   search(clean,0,1);if(db.queryForObject("select count(*) from marketplace.saved_searches where user_id=?",Integer.class,actor)>=20)throw conflict("Tối đa 20 tìm kiếm đã lưu.");
   db.update("insert into marketplace.saved_searches(user_id,name,filters) values (?,?,?::jsonb)",actor,name.trim(),encode(clean));
  }
