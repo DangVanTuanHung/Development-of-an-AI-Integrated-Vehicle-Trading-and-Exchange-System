@@ -71,7 +71,7 @@ public class SupportTicketService {
         if (requester != null) ticket.setUser(requester);
         ticket = repository.saveAndFlush(ticket);
         event(ticket, "Khách hàng", null, "OPEN", null, true);
-        notifyStaff("Yêu cầu hỗ trợ mới", ticket.getTicketCode() + ": " + ticket.getSubject());
+        notifyStaff(ticket.getId(), "Yêu cầu hỗ trợ mới", ticket.getTicketCode() + ": " + ticket.getSubject());
         return map(ticket, false);
     }
 
@@ -133,8 +133,8 @@ public class SupportTicketService {
         boolean visible = note != null && (resolution != null && !resolution.isBlank() || reply != null && !reply.isBlank());
         if (!previous.equals(next) || note != null) event(ticket, auth.getName(), previous, next, note, visible);
         if (ticket.getUser() != null && (visible || !previous.equals(next))) {
-            jdbc.queryForList("select marketplace.notify(?, 'Cập nhật hỗ trợ', ?, '/support', true)",
-                ticket.getUser().getId(), ticket.getTicketCode() + ": " + next);
+            jdbc.queryForList("select marketplace.notify(?, 'Cập nhật hỗ trợ', ?, ?, true)",
+                ticket.getUser().getId(), ticket.getTicketCode() + ": " + next, "/support?ticket=" + ticket.getId());
         }
         return map(ticket, false);
     }
@@ -158,16 +158,21 @@ public class SupportTicketService {
         ticket.setResolvedAt(null);
         ticket = repository.saveAndFlush(ticket);
         event(ticket, user.getUsername(), previous, "IN_PROGRESS", message, true);
-        notifyStaff("Thông tin hỗ trợ bổ sung", ticket.getTicketCode());
+        notifyStaff(ticket.getId(), "Thông tin hỗ trợ bổ sung", ticket.getTicketCode());
         return map(ticket, true);
     }
 
-    private void notifyStaff(String title, String message) {
+    private void notifyStaff(long ticketId, String title, String message) {
         jdbc.queryForList("""
-            select marketplace.notify(staff.user_id, ?, ?, '/manager/support', false)
-            from (select distinct ur.user_id from ebike_auth.user_roles ur
-                  join ebike_auth.roles r on r.id=ur.role_id where r.name in ('ADMIN','MANAGER')) staff
-            """, title, message);
+            select marketplace.notify(staff.user_id, ?, ?, staff.destination || ?, false)
+            from (
+                select ur.user_id, case when bool_or(r.name='ADMIN') then '/admin/support?ticket='
+                    else '/manager/support?ticket=' end as destination
+                from ebike_auth.user_roles ur join ebike_auth.roles r on r.id=ur.role_id
+                where r.name in ('ADMIN','MANAGER')
+                group by ur.user_id
+            ) staff
+            """, title, message, Long.toString(ticketId));
     }
 
     private void event(SupportTicket ticket, String actor, String from, String to, String note, boolean publicNote) {
