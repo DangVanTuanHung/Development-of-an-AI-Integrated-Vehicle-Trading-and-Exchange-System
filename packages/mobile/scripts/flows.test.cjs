@@ -101,7 +101,7 @@ async function nativeInput(tree, label, value) { await act(async () => { const f
     assert.ok(names.indexOf('Xe Honda rẻ') < names.indexOf('Xe Honda cao'));
     assert.equal(names.includes('Xe Honda quá ngân sách'), false);
     await input(view, 'Giá từ (₫)', '60000000');
-    await press(view, 'Tìm xe');
+    await press(view, 'Áp dụng bộ lọc xe');
     assert.ok(view.root.findAllByType('Text').some(node => text(node) === 'Nhập khoảng giá hợp lệ theo đồng Việt Nam.'));
     await dispose(view);
   });

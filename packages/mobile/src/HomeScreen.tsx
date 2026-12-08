@@ -79,7 +79,7 @@ export default function HomeScreen(props: Props) {
             <Choices label="Sắp xếp xe" value={draft.sort} onChange={value => change({ sort: value as MarketplaceFilters["sort"] })} options={[...marketplaceSortOptions]} />
           </View>}
           <ErrorNotice text={filterError} />
-          <Pressable accessibilityRole="button" onPress={search}><LinearGradient colors={["#7c3aed", "#c92bea"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.searchButton}><Text style={s.searchButtonText}>Tìm xe</Text><Icon name="arrow-forward" color="white" size={21} /></LinearGradient></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Áp dụng bộ lọc xe" onPress={search}><LinearGradient colors={["#7c3aed", "#c92bea"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.searchButton}><Text style={s.searchButtonText}>Tìm xe</Text><Icon name="arrow-forward" color="white" size={21} /></LinearGradient></Pressable>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator style={s.categoryRail} contentContainerStyle={{ padding: 10 }}>{vehicleCategories.map(({ key, label }) => <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: applied.category === key }} style={[s.vehicleCategory, applied.category === key && { backgroundColor: "#f0e7ff" }]} onPress={() => { const next: MarketplaceFilters = { ...draft, category: applied.category === key ? "" : key }; setDraft(next); apply(next); }}><Image source={{ uri: mediaUrl(`/images/vehicle-categories-motionx/${key}.webp`) }} style={s.categoryImage} resizeMode="contain" /><Text style={s.categoryName}>{label}</Text></Pressable>)}</ScrollView>
       </View>
