@@ -123,8 +123,8 @@ public class SupportTicketService {
             ticket.setCustomerReply(null);
             ticket.setResolutionNote(null);
         }
-        if ("RESOLVED".equals(next)) ticket.setResolvedAt(LocalDateTime.now());
-        else if (!"CLOSED".equals(next)) ticket.setResolvedAt(null);
+        if ("RESOLVED".equals(next) && !previous.equals(next)) ticket.setResolvedAt(LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+        else if (!Set.of("RESOLVED", "CLOSED").contains(next)) ticket.setResolvedAt(null);
         ticket = repository.saveAndFlush(ticket);
         String note = resolution != null && !resolution.isBlank() ? resolution : reply != null && !reply.isBlank() ? reply : staffNote;
         boolean visible = note != null && (resolution != null && !resolution.isBlank() || reply != null && !reply.isBlank());
@@ -198,7 +198,7 @@ public class SupportTicketService {
                 rs.getTimestamp("created_at").toLocalDateTime()), ticket.getId());
         return new SupportTicketResponse(ticket.getId(), ticket.getTicketCode(), ticket.getRequesterName(), ticket.getRequesterEmail(),
             ticket.getCategory(), ticket.getSubject(), ticket.getMessage(), ticket.getStatus(), ticket.getPriority(),
-            customer ? null : ticket.getStaffNote(), ticket.getCustomerReply(), ticket.getResolutionNote(), ticket.getAssignedTo(),
+            customer ? null : ticket.getStaffNote(), ticket.getCustomerReply(), ticket.getResolutionNote(), customer ? null : ticket.getAssignedTo(),
             ticket.getListingPublicId() == null ? null : ticket.getListingPublicId().toString(), title, listingStatus, imageUrl,
             ticket.getCreatedAt(), ticket.getUpdatedAt(), ticket.getResolvedAt(), history);
     }
