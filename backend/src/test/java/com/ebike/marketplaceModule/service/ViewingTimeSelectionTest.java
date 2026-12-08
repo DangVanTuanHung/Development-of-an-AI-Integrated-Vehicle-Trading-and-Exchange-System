@@ -78,7 +78,9 @@ class ViewingTimeSelectionTest {
     }
     @Test @SuppressWarnings("unchecked") void rejectsATimeThatBecameBusy() throws Exception {
         negotiation("LOCATION_NOT_AGREED");
-        doReturn(List.of(new Busy(start,end))).when(jdbc).query(startsWith("select starts_at,ends_at from marketplace.viewing_appointments"),any(RowMapper.class),anyLong(),anyLong(),anyLong(),anyLong());
+        doReturn(List.of(new Busy(start,end))).when(jdbc).query(
+            contains("select scheduled_at, scheduled_at + interval '1 hour' from marketplace.appointments"),
+            any(RowMapper.class), eq(1L), eq(2L), eq(1L), eq(2L), eq(1L), eq(2L), eq(1L), eq(2L));
         assertEquals(409,assertThrows(ResponseStatusException.class,()->store.acceptAdjustment("buyer",id,input(start,3))).getStatusCode().value());
     }
     @Test void proposingAPlaceDoesNotResubmitOrDeleteExistingAvailability() {
