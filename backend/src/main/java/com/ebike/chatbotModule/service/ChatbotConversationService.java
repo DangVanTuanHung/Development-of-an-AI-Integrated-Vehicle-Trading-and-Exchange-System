@@ -68,7 +68,7 @@ public class ChatbotConversationService {
         String text = ChatText.normalize(request.effectiveMessage());
         return ChatText.has(text, "la gi", "tai sao", "vi sao", "nguyen ly", "uu nhuoc diem", "khac nhau",
             "giai thich", "dinh nghia", "viet giup", "dich sang", "tinh giup", "kiem tra xe cu")
-            && !ChatText.has(text, "xe nay", "xe do", "mau nay", "mau do", "tin nay", "tin do")
+            && !ChatText.has(text, "xe nay", "xe do", "mau nay", "mau do", "chiec nay", "chiec do", "tin nay", "tin do", "goi y xe", "ly do chon")
             && !text.matches(".*\\d\\s*(tr|trieu|ty|vnd|dong)\\b.*");
     }
 
@@ -111,7 +111,7 @@ public class ChatbotConversationService {
                 Chỉ gợi ý các tin trong publicListings. Không bịa xe, giá, thông số, tồn kho, ưu đãi hoặc chính sách.
                 Dùng tài liệu để giải thích lựa chọn theo nhu cầu, nhưng không nêu tên tài liệu hoặc số trang trừ khi khách hỏi nguồn. Tài liệu chung không xác nhận tình trạng xe cũ hay cam kết của người bán.
                 Khi khách hỏi mẫu chưa khớp, hãy nói nhẹ nhàng: Với nhu cầu này, bạn có thể cân nhắc các lựa chọn đang bán sau đây.
-                Sau đó giới thiệu ưu điểm có căn cứ của từng lựa chọn. Không trả lời cụt lủn không có hoặc không biết.
+                Nêu lý do cụ thể cho từng xe dựa trên trường reason và nhu cầu người dùng như ngân sách, quãng đường hoặc khu vực. Giữ rõ các điểm người bán cần xác nhận. Không thay lý do bằng lời khen chung chung.
                 Với marketplace_alternatives, bắt buộc giữ rõ từng điểm khác yêu cầu và chênh lệch ngân sách trong verifiedAnswer; không gọi lựa chọn thay thế là khớp hoàn toàn.
                 Kết thúc bằng một bước dễ thực hiện: xem tin, so sánh xe hoặc mở tin để nhắn người bán. Chỉ hỏi tối đa một câu để tiếp tục tư vấn.
                 """, context);
