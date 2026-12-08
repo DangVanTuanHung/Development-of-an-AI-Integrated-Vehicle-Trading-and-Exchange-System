@@ -43,7 +43,9 @@ public class MarketplaceCatalogController {
   }
   if("models".equals(kind)) {
    if(entry.brandId()==null || entry.categoryId()==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Chọn hãng và danh mục");
-   Integer valid=jdbc.queryForObject("select count(*) from marketplace.vehicle_brands b cross join marketplace.vehicle_categories c where b.id=? and c.id=? and b.active and c.active",Integer.class,entry.brandId(),entry.categoryId());
+   jdbc.queryForList("select id from marketplace.vehicle_brands where id=? for share",entry.brandId());
+   jdbc.queryForList("select id from marketplace.vehicle_categories where id=? for share",entry.categoryId());
+   Integer valid=jdbc.queryForObject("select count(*) from marketplace.vehicle_brands b cross join marketplace.vehicle_categories c where b.id=? and c.id=? and (?=false or (b.active and c.active))",Integer.class,entry.brandId(),entry.categoryId(),entry.active());
    if(valid==null || valid==0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Hãng hoặc danh mục đã ngừng sử dụng");
    if(id==null) id=jdbc.queryForObject("insert into "+table+"(name,slug,active,brand_id,category_id) values (?,?,?,?,?) returning id",Long.class,entry.name().trim(),entry.slug(),entry.active(),entry.brandId(),entry.categoryId());
    else if(jdbc.update("update "+table+" set name=?,slug=?,active=?,brand_id=?,category_id=? where id=?",entry.name().trim(),entry.slug(),entry.active(),entry.brandId(),entry.categoryId(),id)==0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
