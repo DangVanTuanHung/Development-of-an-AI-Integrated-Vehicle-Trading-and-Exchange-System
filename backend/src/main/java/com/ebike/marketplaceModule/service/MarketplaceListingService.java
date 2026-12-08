@@ -205,7 +205,8 @@ public class MarketplaceListingService {
     public List<Map<String, Object>> myReports(String username) {
         return jdbcTemplate.queryForList("""
             select r.id, l.public_id as "listingPublicId", l.title as "listingTitle", l.status as "listingStatus",
-                r.reason, r.status, r.resolution, r.resolution_note as "resolutionNote",
+                r.reason, r.reason as details, r.reason_code as "reasonCode", r.evidence_url as "evidenceUrl",
+                r.status, r.resolution, r.resolution_note as "resolutionNote",
                 r.created_at as "createdAt", r.resolved_at as "resolvedAt"
             from marketplace.listing_reports r
             join marketplace.vehicle_listings l on l.id = r.listing_id

@@ -76,10 +76,17 @@ public class MarketplaceOperationsService {
     public List<Map<String,Object>> reports() {
         return jdbc.queryForList("""
             select r.id, l.public_id as "listingPublicId",l.title as "listingTitle",l.status as "listingStatus",
-            u.username as reporter,r.reporter_id as "reporterId",r.reason,r.status,r.resolution,r.resolution_note as "resolutionNote",
+            u.username as reporter, r.reporter_id as "reporterId", seller.username as seller,
+            r.reason, r.reason as details, r.reason_code as "reasonCode", r.evidence_url as "evidenceUrl",
+            (select i.public_url from marketplace.vehicle_images i
+             where i.listing_id=l.id and i.moderation_status='APPROVED'
+             order by i.primary_image desc, i.sort_order limit 1) as "imageUrl",
+            r.status, r.resolution, r.resolution_note as "resolutionNote",
             r.created_at as "createdAt", r.resolved_at as "resolvedAt", reviewer.username as "resolvedBy"
             from marketplace.listing_reports r join marketplace.vehicle_listings l on l.id=r.listing_id
-            join ebike_auth.users u on u.id=r.reporter_id left join ebike_auth.users reviewer on reviewer.id=r.resolved_by
+            join ebike_auth.users u on u.id=r.reporter_id
+            join ebike_auth.users seller on seller.id=l.seller_id
+            left join ebike_auth.users reviewer on reviewer.id=r.resolved_by
             order by case when r.status='OPEN' then 0 else 1 end,r.created_at desc
             """);
     }
