@@ -8,29 +8,10 @@ export type MarketplaceModel = { id: number; name: string; slug: string; brandId
 import type { MarketplaceSellerProfile, MarketplaceSellerReviewInput, MarketplaceSellerSummary } from "../../../shared-code/src/utils/marketplaceSellerProfile";
 export type { MarketplaceSellerProfile, MarketplaceSellerSummary } from "../../../shared-code/src/utils/marketplaceSellerProfile";
 
-export type ListingReportReason = "WRONG_INFORMATION" | "FAKE_LISTING" | "DUPLICATE_LISTING" | "INAPPROPRIATE_CONTENT" | "SUSPECTED_FRAUD" | "OTHER";
-export const listingReportReasonLabels: Record<ListingReportReason, string> = {
-  WRONG_INFORMATION: "Thông tin xe không đúng",
-  FAKE_LISTING: "Tin đăng giả hoặc xe không tồn tại",
-  DUPLICATE_LISTING: "Tin đăng trùng lặp",
-  INAPPROPRIATE_CONTENT: "Hình ảnh hoặc nội dung không phù hợp",
-  SUSPECTED_FRAUD: "Có dấu hiệu lừa đảo",
-  OTHER: "Lý do khác",
-};
-export type MarketplaceListingReport = {
-  id: number;
-  listingPublicId: string;
-  listingTitle: string;
-  listingStatus: string;
-  reasonCode: ListingReportReason;
-  details: string;
-  evidenceUrl: string | null;
-  status: "OPEN" | "RESOLVED" | "DISMISSED";
-  resolution: "HIDE" | "ACKNOWLEDGE" | "DISMISS" | null;
-  resolutionNote: string | null;
-  createdAt: string;
-  resolvedAt: string | null;
-};
+import type { ListingReportReason, ListingReportResult, MarketplaceListingReport } from "../../../shared-code/src/utils/marketplaceListingReport";
+export type { ListingReportReason, MarketplaceListingReport } from "../../../shared-code/src/utils/marketplaceListingReport";
+export { listingReportReasonLabels } from "../../../shared-code/src/utils/marketplaceListingReport";
+
 export type MarketplaceListing = {
   id: number;
   publicId: string;
@@ -119,8 +100,8 @@ export const marketplaceAPI = {
   favoriteListings: async () =>
     (await apiClient.get<MarketplaceListing[]>("/marketplace/favorites")).data,
   reportListing: async (listingId: string, payload: { reasonCode: ListingReportReason; details: string; evidenceUrl?: string }) =>
-    (await apiClient.post<{ reported: boolean; duplicate: boolean; reportId: number }>(`/marketplace/listings/${listingId}/report`, payload)).data,
-  myReports: async () => (await apiClient.get<MarketplaceListingReport[]>("/marketplace/reports/mine")).data,
+    (await apiClient.post<ListingReportResult>(`/marketplace/listings/${listingId}/report`, payload)).data,
+  myReports: async (signal?: AbortSignal) => (await apiClient.get<MarketplaceListingReport[]>("/marketplace/reports/mine", { signal })).data,
   assistDraft: async (payload: Record<string, unknown>) =>
     (await apiClient.post<MarketplaceDraftAdvice>("/marketplace/advisor/draft", payload)).data,
   analyzeMedia: async (files: File[]) => {

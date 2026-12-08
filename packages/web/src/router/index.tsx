@@ -57,6 +57,7 @@ const router = createBrowserRouter([
       { path: "store", element: <ProductsPage /> },
       { path: "listing/:id", element: <MarketplaceListingDetailPage /> },
       { path: "my-reports", element: <MarketplaceMyReportsPage /> },
+      { path: "marketplace-account", element: <Navigate to="/my-reports" replace /> },
       { path: "seller/:sellerId", element: <MarketplaceSellerProfilePage /> },
       { path: "sell", element: <PostListingPage /> },
       { path: "sell/:id/edit", element: <PostListingPage /> },

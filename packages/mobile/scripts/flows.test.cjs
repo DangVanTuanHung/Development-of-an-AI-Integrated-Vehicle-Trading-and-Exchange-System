@@ -66,6 +66,7 @@ const Support = require('../src/SupportScreen').default;
 const Deals = require('../src/DealsScreen').default;
 const TradeDetail = require('../src/TradeDetailScreen').default;
 const SellerProfile = require('../src/SellerProfileScreen').default;
+const MyReports = require('../src/MyReportsScreen').default;
 const listing = { publicId: 'one', title: 'Xe A', sellerId: 2, sellerName: 'Seller', price: 30000000, categoryId: 7, province: 'HCM', description: 'Xe test', condition: 'USED' };
 const pause = () => new Promise(resolve => setImmediate(resolve));
 async function flush() { for (let i = 0; i < 6; i++) await pause(); }
@@ -636,6 +637,30 @@ async function nativeInput(tree, label, value) { await act(async () => { const f
     await act(async () => { lastAlert[2].find(button => button.text === 'Chấp nhận').onPress(); await flush(); });
     assert.deepEqual(calls.find(call => call.url.endsWith('/open-offer/accept')).body, { policyAccepted: true });
     await dispose(seller);
+  });
+
+  await test('personal report history highlights the notification target and filters resolved reports', async () => {
+    const open = { id: 10, listingTitle: 'Xe A', listingPublicId: 'vehicle-a', listingStatus: 'PUBLISHED',
+      status: 'OPEN', reasonCode: 'WRONG_INFORMATION', details: 'Sai giá rao', evidenceUrl: 'https://example.test/a',
+      createdAt: '2026-11-16T06:00:00Z' };
+    const resolved = { ...open, id: 20, listingTitle: 'Xe B', listingPublicId: 'vehicle-b', listingStatus: 'SUSPENDED',
+      status: 'RESOLVED', resolution: 'HIDE', resolutionNote: 'Đã xác minh và ẩn tin', evidenceUrl: 'javascript:alert(1)' };
+    handle = async url => url === '/marketplace/reports/mine' ? [open, resolved] : {};
+    let listingOpened;
+    const tree = await render(MyReports, { token: 'customer', reportId: '20', openListing(id) { listingOpened = id; } });
+    const displayed = tree.root.findAllByType('Text').map(text);
+    assert.ok(displayed.indexOf('Xe B') < displayed.indexOf('Xe A'));
+    assert.ok(displayed.includes('Đã xác minh và ẩn tin'));
+    assert.equal(tree.root.findAllByType(Action).filter(node => node.props.title === 'Mở chứng cứ đã gửi').length, 1);
+    await action(tree, 'Xem tin đăng');
+    assert.equal(listingOpened, 'vehicle-a');
+    await act(async () => {
+      tree.root.findAllByType(Choices).find(node => node.props.label === 'Trạng thái báo cáo').props.onChange('RESOLVED');
+      await flush();
+    });
+    assert.equal(tree.root.findAllByType('Text').some(node => text(node) === 'Xe A'), false);
+    assert.equal(tree.root.findAllByType(Action).some(node => node.props.title === 'Xem tin đăng'), false);
+    await dispose(tree);
   });
 
   await test('seller profiles keep public browsing and authenticated follows and reviews separate', async () => {
