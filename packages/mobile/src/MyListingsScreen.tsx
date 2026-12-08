@@ -2,21 +2,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { Listing, priceText, request, webOrigin } from "./api";
 import MediaPreview from "./MediaPreview";
+import ListingStatistics from "./ListingStatistics";
+import { listingManagementActions, listingManagementLabels, type ListingManagementAction } from "../../shared-code/src/utils/marketplaceListingManagement";
 import { Action, ErrorNotice, colors, errorMessage } from "./ui";
 
 type OwnListing = Listing & { viewCount?: number; createdAt?: string; moderationNote?: string };
-type Filter = "ACTIVE" | "ALL" | "PUBLISHED" | "PENDING_REVIEW" | "DRAFT" | "REJECTED" | "ARCHIVED";
+type Filter = "ACTIVE" | "ALL" | "PUBLISHED" | "PENDING_REVIEW" | "DRAFT" | "REJECTED" | "ARCHIVED" | "HIDDEN" | "EXPIRED";
 const editable = new Set(["DRAFT", "REJECTED", "PUBLISHED", "PENDING_REVIEW"]);
 const publishable = new Set(["DRAFT", "REJECTED"]);
 const statusText: Record<string, string> = {
   DRAFT: "Bản nháp", PENDING_REVIEW: "Chờ duyệt", PUBLISHED: "Đang hiển thị",
   REJECTED: "Cần chỉnh sửa", SUSPENDED: "Đình chỉ", RESERVED: "Đang giao dịch",
-  SOLD: "Đã bán", EXCHANGED: "Đã trao đổi", EXPIRED: "Hết hạn", ARCHIVED: "Đã gỡ",
+  HIDDEN: "Đã ẩn", SOLD: "Đã bán", EXCHANGED: "Đã trao đổi", EXPIRED: "Hết hạn", ARCHIVED: "Đã gỡ",
 };
 const filters: { value: Filter; label: string }[] = [
   { value: "ACTIVE", label: "Đang quản lý" }, { value: "PUBLISHED", label: "Đang bán" },
   { value: "PENDING_REVIEW", label: "Chờ duyệt" }, { value: "DRAFT", label: "Bản nháp" },
   { value: "REJECTED", label: "Cần sửa" }, { value: "ARCHIVED", label: "Đã gỡ" },
+  { value: "HIDDEN", label: "Đã ẩn" }, { value: "EXPIRED", label: "Hết hạn" },
   { value: "ALL", label: "Tất cả" },
 ];
 
@@ -30,6 +33,7 @@ export default function MyListingsScreen({ token, onCreate, onEdit, onPreview }:
   const [refreshing, setRefreshing] = useState(false);
   const [workingId, setWorkingId] = useState("");
   const [error, setError] = useState("");
+  const [statsId, setStatsId] = useState("");
   const loadingRef = useRef(false);
 
   const load = useCallback(async (manual = false) => {
@@ -50,7 +54,7 @@ export default function MyListingsScreen({ token, onCreate, onEdit, onPreview }:
     return () => { clearInterval(timer); resume.remove(); };
   }, [load]);
 
-  const changeStatus = async (item: OwnListing, action: "publish" | "withdraw") => {
+  const changeStatus = async (item: OwnListing, action: "publish" | "withdraw" | `manage/${ListingManagementAction}`) => {
     if (workingId) return;
     setWorkingId(item.publicId); setError("");
     try {
@@ -97,12 +101,21 @@ export default function MyListingsScreen({ token, onCreate, onEdit, onPreview }:
           </View>
         </Pressable>
         <View style={s.actions}>
+          {listingManagementActions(item.status).map(action => <Action key={action} title={listingManagementLabels[action].label}
+            secondary disabled={!!workingId} onPress={() => Alert.alert(listingManagementLabels[action].label,
+              listingManagementLabels[action].confirmation, [
+                { text: "Quay lại", style: "cancel" },
+                { text: "Xác nhận", onPress: () => void changeStatus(item, "manage/" + action as `manage/${ListingManagementAction}`) },
+              ])} />)}
+          <Action title={statsId === item.publicId ? "Đóng thống kê" : "Xem thống kê"} secondary
+            onPress={() => setStatsId(statsId === item.publicId ? "" : item.publicId)} />
           <Pressable accessibilityRole="button" accessibilityLabel={`${item.status === "PUBLISHED" ? "Xem tin" : "Xem trước"} ${item.title}`} onPress={() => onPreview(item.publicId)} style={s.action}><Text style={s.actionText}>{item.status === "PUBLISHED" ? "Xem tin" : "Xem trước"}</Text></Pressable>
           {canEdit ? <Pressable accessibilityRole="button" accessibilityLabel={`Sửa tin ${item.title}`} onPress={() => onEdit(item.publicId)} style={s.action}><Text style={s.actionText}>Sửa tin</Text></Pressable> : null}
           {canPublish ? <Pressable accessibilityRole="button" accessibilityLabel={`Gửi duyệt ${item.title}`} disabled={!!workingId} onPress={() => void changeStatus(item, "publish")} style={s.action}><Text style={s.actionText}>{workingId === item.publicId ? "Đang gửi..." : "Gửi duyệt"}</Text></Pressable> : null}
           {item.status === "PUBLISHED" ? <Pressable accessibilityRole="button" accessibilityLabel={`Chia sẻ ${item.title}`} onPress={() => void Share.share({ message: `${item.title}\n${webOrigin}/listing/${item.publicId}` }).catch(() => undefined)} style={s.action}><Text style={s.actionText}>Chia sẻ</Text></Pressable> : null}
           {canEdit ? <Pressable accessibilityRole="button" accessibilityLabel={`Xóa tin ${item.title}`} disabled={!!workingId} onPress={() => confirmRemove(item)} style={[s.action, s.remove]}><Text style={[s.actionText, s.removeText]}>Xóa / gỡ tin</Text></Pressable> : null}
         </View>
+        {statsId === item.publicId && <ListingStatistics key={item.publicId} id={item.publicId} token={token} />}
       </View>;
     }) : <View style={s.empty}><Text style={s.emptyTitle}>{items.length ? "Không có tin phù hợp" : "Bạn chưa có tin đăng"}</Text><Text style={s.subtitle}>{items.length ? "Thử chọn bộ lọc khác hoặc xóa từ khóa tìm kiếm." : "Đăng tin đầu tiên để người mua tìm thấy xe của bạn."}</Text></View>}
   </ScrollView>;
