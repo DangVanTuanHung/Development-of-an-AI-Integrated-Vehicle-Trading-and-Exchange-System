@@ -15,6 +15,13 @@ public class MarketplaceDiscoveryService {
  private String encode(Object o){try{return json.writeValueAsString(o);}catch(Exception e){throw bad("Bộ lọc không hợp lệ.");}}
  public Map<String,String> decode(String s){try{return json.readValue(s,new TypeReference<Map<String,String>>(){});}catch(Exception e){throw bad("Bộ lọc không hợp lệ.");}}
  private String where(Map<String,String> f,List<Object> values){
+  for(var pair:List.of(List.of("minPrice","maxPrice"),List.of("minYear","maxYear"))) {
+   String minimum=f.get(pair.get(0)),maximum=f.get(pair.get(1));
+   if(minimum==null||minimum.isBlank()||maximum==null||maximum.isBlank())continue;
+   try {
+    if(new BigDecimal(minimum).compareTo(new BigDecimal(maximum))>0)throw bad("Giá trị tối thiểu không được lớn hơn tối đa.");
+   } catch(NumberFormatException invalid) {throw bad("Khoảng giá hoặc năm không hợp lệ.");}
+  }
   StringBuilder sql=new StringBuilder(" where l.status='PUBLISHED' and exists (select 1 from ebike_auth.users owner where owner.id=l.seller_id and owner.is_active)");
   Map<String,String> exact=Map.of("categoryId","l.category_id","brandId","l.brand_id","modelId","l.model_id","province","l.province","condition","l.condition","fuelType","d.fuel_type");
   for(var entry:exact.entrySet()){String value=f.get(entry.getKey());if(value==null||value.isBlank())continue;if(value.length()>120)throw bad("Bộ lọc quá dài.");sql.append(" and ").append(entry.getValue()).append("=?");if(entry.getKey().endsWith("Id")){try{values.add(Long.parseLong(value));}catch(Exception e){throw bad("Mã bộ lọc không hợp lệ.");}}else values.add(value);}
