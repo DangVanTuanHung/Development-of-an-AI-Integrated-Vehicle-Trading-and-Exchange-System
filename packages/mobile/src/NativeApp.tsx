@@ -65,6 +65,8 @@ export default function NativeApp() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  const [savedListings, setSavedListings] = useState<Listing[]>([]);
+  const [favoritesLoading, setFavoritesLoading] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     void request<Brand[]>("/marketplace/brands", null, { signal: controller.signal }).then(items => {
@@ -99,6 +101,7 @@ export default function NativeApp() {
     setChatId(`mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     setComparisonItems([]);
     setFavoriteIds(new Set());
+    setSavedListings([]);
   }, [token]);
 
   const go = useCallback((next: Route) => { setError(""); setStack(current => [...current, next]); }, []);
@@ -189,8 +192,9 @@ export default function NativeApp() {
           if (token) { const favorites = await request<Listing[]>("/marketplace/favorites", token); if (active) setFavoriteIds(new Set(favorites.map(item => item.publicId))); }
         }
         if (route.name === "favorites") {
+          setFavoritesLoading(true);
           const items = await request<Listing[]>("/marketplace/favorites", token);
-          if (active) { setListings(items); setFavoriteIds(new Set(items.map(item => item.publicId))); }
+          if (active) { setSavedListings(items); setFavoriteIds(new Set(items.map(item => item.publicId))); }
         }
         if (route.name === "detail" && route.id) {
           const item = await request<Listing>(`/marketplace/listings/${route.id}`, token);
@@ -199,7 +203,7 @@ export default function NativeApp() {
         }
         if (route.name === "sell" && !categories.length) { const kinds = await request<Category[]>("/marketplace/categories", token); if (active) setCategories(kinds); }
       } catch (cause) { if (active) setError(cause instanceof Error ? cause.message : "Không tải được dữ liệu."); }
-      finally { if (active) setHomeLoading(false); }
+      finally { if (active) { setHomeLoading(false); setFavoritesLoading(false); } }
     };
     void load();
     return () => { active = false; };
@@ -264,7 +268,12 @@ export default function NativeApp() {
   if (route.name === "home") {
     content = <HomeScreen key={route.path || "home"} initialSearch={route.path} brands={brands} profile={profile} listings={listings} categories={categories} favorites={favoriteIds} comparison={comparisonItems} refreshing={homeLoading} error={error} onRefresh={reload} onFavorite={toggleFavorite} onCompare={addComparison} onDetail={id => go({ name: "detail", id })} onOpen={openPath} onMenu={() => go({ name: "menu" })} />;
   } else if (route.name === "favorites") {
-    content = <Page onRefresh={reload}><SectionTitle title="Yêu thích" subtitle={`${listings.length} tin xe đã lưu`} /><Notice text={error} />{listings.map(listingCard)}{!listings.length && !error ? <Text style={styles.empty}>Bạn chưa lưu tin xe nào.</Text> : null}</Page>;
+    content = <Page refreshing={favoritesLoading} onRefresh={reload}><SectionTitle title="Yêu thích" subtitle={`${savedListings.length} tin xe đã lưu`} />
+      <Notice text={error} />
+      {savedListings.map(listingCard)}
+      {favoritesLoading && !savedListings.length ? <ActivityIndicator color={purple} /> : null}
+      {!favoritesLoading && !savedListings.length && !error ? <Text style={styles.empty}>Bạn chưa lưu tin xe nào.</Text> : null}
+    </Page>;
   } else if (route.name === "detail") {
     content = <Page refreshing={false} onRefresh={reload}>{detail && detail.publicId === route.id ? <>
       <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>{(detail.images?.length ? detail.images : detail.imageUrl ? [detail.imageUrl] : []).map((url, index) => <MediaPreview key={`${url}-${index}`} uri={url} style={styles.heroImage} />)}</ScrollView>
