@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { filterVehicleCatalog } from "../../../../shared-code/src/utils/vehicleCatalog";
+import { filterVehicleCatalog, vehicleCatalogSlug } from "../../../../shared-code/src/utils/vehicleCatalog";
 import { apiClient } from "@ebike/shared-code/api";
 
 type Kind = "categories" | "brands" | "models";
@@ -75,7 +75,7 @@ export default function AdminVehicleCatalogPage() {
     {form && <form onSubmit={save} className="space-y-3 rounded-2xl border bg-white p-5">
       <h3 className="font-bold">{form.id ? "Chỉnh sửa" : "Thêm danh mục"}</h3>
       <fieldset disabled={busy} className="space-y-3">
-        <label className="block text-sm">Tên<input required maxLength={120} className={cls + " mt-1 block w-full"} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} /></label>
+        <label className="block text-sm">Tên<input required maxLength={120} className={cls + " mt-1 block w-full"} value={form.name} onChange={event => setForm({ ...form, name: event.target.value, slug: !form.id && (!form.slug || form.slug === vehicleCatalogSlug(form.name)) ? vehicleCatalogSlug(event.target.value) : form.slug })} /></label>
         <label className="block text-sm">Mã (chữ thường, số và dấu gạch ngang)<input required maxLength={140} pattern="[a-z0-9]+(-[a-z0-9]+)*" className={cls + " mt-1 block w-full"} value={form.slug} onChange={event => setForm({ ...form, slug: event.target.value })} /></label>
         {kind === "models" && <>
           {([["brandId", "Hãng", brands], ["categoryId", "Loại xe", categories]] as const).map(([key, label, entries]) => <label key={key} className="block text-sm">{label}

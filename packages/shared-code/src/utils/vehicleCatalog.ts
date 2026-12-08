@@ -10,3 +10,7 @@ export function filterVehicleCatalog<T extends VehicleCatalogEntry>(items: T[], 
     && (!brandId || String(item.brand_id) === brandId)
     && (!categoryId || String(item.category_id) === categoryId));
 }
+
+export function vehicleCatalogSlug(name: string) {
+  return normalizeVehicleText(name).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
