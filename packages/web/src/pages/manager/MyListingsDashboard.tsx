@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { AlertCircle, ArrowRight, ArrowUpRight, CheckCircle2, Clock3, Eye, Heart, MapPin, Pencil, Plus, RefreshCw, Search, Send, ShieldAlert, Sparkles, Trash2 } from "lucide-react";
 import VehicleThumbnail from "../../components/VehicleThumbnail";
+import MarketplaceListingStatistics from "../../components/MarketplaceListingStatistics";
+import { listingManagementActions, listingManagementLabels, type ListingManagementAction } from "../../../../shared-code/src/utils/marketplaceListingManagement";
 import { formatMarketplacePrice, marketplaceAPI, type MarketplaceListing } from "../../services/marketplace";
 import { listingNeedsAttention, listingStatusInfo } from "../../services/listingStatus";
 import "../../styles/my-listings.css";
@@ -13,13 +15,16 @@ const filters = [
   { value: "PENDING_REVIEW", label: "Chờ duyệt" },
   { value: "DRAFT", label: "Bản nháp" },
   { value: "REJECTED", label: "Bị từ chối" },
-  { value: "SUSPENDED", label: "Đình chỉ" }
+  { value: "SUSPENDED", label: "Đình chỉ" },
+  { value: "HIDDEN", label: "Đã ẩn" },
+  { value: "EXPIRED", label: "Hết hạn" },
+  { value: "ARCHIVED", label: "Đã gỡ" }
 ] as const;
 
 const shortStatus: Record<string, string> = {
   DRAFT: "Bản nháp", PENDING_REVIEW: "Chờ duyệt", PUBLISHED: "Đang hiển thị",
   REJECTED: "Cần chỉnh sửa", SUSPENDED: "Đình chỉ", RESERVED: "Đang giao dịch",
-  SOLD: "Đã bán", EXCHANGED: "Đã trao đổi", HIDDEN: "Đã ẩn", ARCHIVED: "Đã gỡ"
+  SOLD: "Đã bán", EXCHANGED: "Đã trao đổi", HIDDEN: "Đã ẩn", EXPIRED: "Hết hạn", ARCHIVED: "Đã gỡ"
 };
 
 const formatDate = (value: string) => {
@@ -28,7 +33,9 @@ const formatDate = (value: string) => {
 };
 
 export default function MyListingsDashboard() {
-  const management = useLocation().pathname.startsWith("/manager");
+  const location = useLocation();
+  const management = location.pathname.startsWith("/manager");
+  const selectedListing = new URLSearchParams(location.search).get("listing");
   const [listings, setListings] = useState<MarketplaceListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -36,11 +43,18 @@ export default function MyListingsDashboard() {
   const [workingId, setWorkingId] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>("ALL");
   const [query, setQuery] = useState("");
+  const [statsId, setStatsId] = useState<string | null>(null);
+  const mutation = useRef(false);
+  const snapshot = useRef(0);
 
   const load = async (silent = false) => {
     if (silent) setRefreshing(true); else setLoading(true);
     setError("");
-    try { setListings(await marketplaceAPI.ownListings()); }
+    const revision = snapshot.current;
+    try {
+      const response = await marketplaceAPI.ownListings();
+      if (revision === snapshot.current) setListings(response);
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Không thể tải tin đăng."); }
     finally { setLoading(false); setRefreshing(false); }
   };
@@ -55,26 +69,35 @@ export default function MyListingsDashboard() {
     if (!loading && !error) window.dispatchEvent(new CustomEvent("marketplace-listings-updated", { detail: listings }));
   }, [listings, loading, error]);
 
-  const publish = async (id: string) => {
+  useEffect(() => {
+    if (selectedListing && !loading) document.getElementById("listing-" + selectedListing)?.scrollIntoView({ block: "center" });
+  }, [selectedListing, loading]);
+
+  const mutate = async (id: string, task: () => Promise<MarketplaceListing>) => {
+    if (mutation.current) return;
+    mutation.current = true;
+    snapshot.current++;
     setWorkingId(id); setError("");
     try {
-      const updated = await marketplaceAPI.publishListing(id);
+      const updated = await task();
+      snapshot.current++;
       setListings(current => current.map(item => item.publicId === id ? updated : item));
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Không thể gửi duyệt tin."); }
-    finally { setWorkingId(null); }
+    } catch (cause) {
+      const response = cause as { response?: { data?: { message?: string } } };
+      setError(response.response?.data?.message || "Không thể thay đổi trạng thái tin. Hãy thử lại.");
+    } finally {
+      mutation.current = false;
+      setWorkingId(null);
+    }
   };
-  const withdraw = async (id: string) => {
-    setWorkingId(id); setError("");
-    try { await marketplaceAPI.withdrawListing(id); await load(true); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Không thể gỡ tin."); }
-    finally { setWorkingId(null); }
+  const manage = (id: string, action: ListingManagementAction) => {
+    if (window.confirm(listingManagementLabels[action].confirmation)) void mutate(id, () => marketplaceAPI.manageListing(id, action));
   };
-
   const count = (value: string) => listings.filter(item => value === "ALL" || (value === "ATTENTION" ? listingNeedsAttention(item.status) : item.status === value)).length;
   const attention = count("ATTENTION");
   const completed = listings.filter(item => ["SOLD", "EXCHANGED"].includes(item.status)).length;
   const normalizedQuery = query.trim().toLocaleLowerCase("vi-VN");
-  const visible = listings.filter(item => (filter === "ALL" || (filter === "ATTENTION" ? listingNeedsAttention(item.status) : item.status === filter))
+  const visible = listings.filter(item => item.publicId === selectedListing || (filter === "ALL" || (filter === "ATTENTION" ? listingNeedsAttention(item.status) : item.status === filter))
     && (!normalizedQuery || `${item.title} ${item.province} ${item.district || ""} ${item.id}`.toLocaleLowerCase("vi-VN").includes(normalizedQuery)));
   const createUrl = management ? "/manager/products/new" : "/sell";
 
@@ -118,7 +141,7 @@ export default function MyListingsDashboard() {
               const canEdit = ["DRAFT", "REJECTED", "PUBLISHED", "PENDING_REVIEW"].includes(item.status);
               const canPublish = ["DRAFT", "REJECTED"].includes(item.status);
               const viewLabel = item.status === "PUBLISHED" ? "Xem tin" : ["RESERVED", "SOLD", "EXCHANGED"].includes(item.status) ? "Chi tiết" : "Xem trước";
-              return <article id={`listing-${item.publicId}`} key={item.publicId} className="my-listing">
+              return <article id={`listing-${item.publicId}`} key={item.publicId} className={`my-listing ${item.publicId === selectedListing ? "ring-2 ring-violet-500" : ""}`}>
                 <div className="my-listing__visual"><Link to={`/listing/${item.publicId}`} aria-label={`Xem ${item.title}`}><VehicleThumbnail url={item.imageUrl} alt={item.title} className="my-listing__media" /></Link><span className="my-listing__status" data-status={item.status}>{shortStatus[item.status] || info.label}</span></div>
                 <div className="my-listing__body"><div className="my-listing__top"><span>MÃ TIN #{item.id}</span>{formatDate(item.createdAt) ? <span>{formatDate(item.createdAt)}</span> : null}</div>
                   <h3><Link to={`/listing/${item.publicId}`}>{item.title}</Link></h3>
@@ -128,8 +151,13 @@ export default function MyListingsDashboard() {
                   {item.moderationNote && ["REJECTED", "SUSPENDED"].includes(item.status) ? <p className="my-listing__moderation"><AlertCircle size={15} />{item.moderationNote}</p> : null}
                   <div className="my-listing__actions"><Link to={`/listing/${item.publicId}`} className="my-listing__action my-listing__action--primary">{viewLabel} <ArrowUpRight size={15} /></Link>
                     {canEdit ? <Link to={management ? `/manager/products/${item.publicId}/edit` : `/sell/${item.publicId}/edit`} className="my-listing__action"><Pencil size={15} /> Sửa tin</Link> : null}
-                    {canPublish ? <button type="button" disabled={workingId !== null} onClick={() => void publish(item.publicId)} className="my-listing__action"><Send size={15} />{workingId === item.publicId ? "Đang gửi..." : "Gửi duyệt"}</button> : null}
-                    {canEdit ? <button type="button" disabled={workingId !== null} onClick={() => void withdraw(item.publicId)} className="my-listing__action my-listing__action--quiet"><Trash2 size={15} /> Gỡ tin</button> : null}
+                    {canPublish ? <button type="button" disabled={workingId !== null} onClick={() => void mutate(item.publicId, () => marketplaceAPI.publishListing(item.publicId))} className="my-listing__action"><Send size={15} />{workingId === item.publicId ? "Đang gửi..." : "Gửi duyệt"}</button> : null}
+                    {canEdit ? <button type="button" disabled={workingId !== null} onClick={() => { if (window.confirm("Gỡ tin và lưu trữ lịch sử?")) void mutate(item.publicId, () => marketplaceAPI.withdrawListing(item.publicId)); }} className="my-listing__action my-listing__action--quiet"><Trash2 size={15} /> Gỡ tin</button> : null}
+                    {listingManagementActions(item.status).map(action => <button key={action} type="button" disabled={workingId !== null} onClick={() => manage(item.publicId, action)}
+                      className="my-listing__action">{listingManagementLabels[action].label}</button>)}
+                    <button type="button" className="my-listing__action" aria-expanded={statsId === item.publicId}
+                      onClick={() => setStatsId(statsId === item.publicId ? null : item.publicId)}>{statsId === item.publicId ? "Đóng thống kê" : "Xem thống kê"}</button>
+                    {statsId === item.publicId && <MarketplaceListingStatistics key={item.publicId} id={item.publicId} />}
                   </div>
                 </div>
               </article>;
