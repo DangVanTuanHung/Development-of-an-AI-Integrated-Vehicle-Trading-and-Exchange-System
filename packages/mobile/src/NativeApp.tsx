@@ -4,7 +4,7 @@ import { ActivityIndicator, Alert, AppState, BackHandler, Image, Keyboard, Keybo
 import Navigation from "../Navigation";
 import useNavigationCounts from "./useNavigationCounts";
 import { badgeText } from "../../shared-code/src/utils/navigationCounts";
-import { ApiError, Category, Listing, Profile, mediaUrl, priceText, request } from "./api";
+import { ApiError, Brand, Category, Listing, Profile, mediaUrl, priceText, request } from "./api";
 import ComparisonScreen from "./ComparisonScreen";
 import ChatbotScreen, { type AdvisorMessage } from "./ChatbotScreen";
 import SellScreen from "./SellScreen";
@@ -63,7 +63,15 @@ export default function NativeApp() {
   const [error, setError] = useState("");
   const [listings, setListings] = useState<Listing[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [brands, setBrands] = useState<Brand[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const controller = new AbortController();
+    void request<Brand[]>("/marketplace/brands", null, { signal: controller.signal }).then(items => {
+      if (!controller.signal.aborted && Array.isArray(items)) setBrands(items);
+    }).catch(() => { if (!controller.signal.aborted) setBrands([]); });
+    return () => controller.abort();
+  }, []);
   const [detail, setDetail] = useState<Listing | null>(null);
   const [homeLoading, setHomeLoading] = useState(false);
   const [registerMode, setRegisterMode] = useState(false);
@@ -114,6 +122,7 @@ export default function NativeApp() {
       return requireAuth({ name: "staff", path: pathname });
     }
     if (path === "/" || path === "/products" || path === "/models") return reset(root);
+    if (path.startsWith("/products?") || path.startsWith("/?")) return reset({ name: "home", path: path.slice(path.indexOf("?")) });
     if (path === "/auth") return go({ name: "auth" });
     if (path === "/store") return reset(root);
     if (path === "/favorites") return requireAuth({ name: "favorites" });
@@ -253,7 +262,7 @@ export default function NativeApp() {
   const ownDetail = route.name === "detail" && (["mine", "staff"].includes(route.path || "") || detail?.sellerId === profile?.userId);
   let content: ReactNode;
   if (route.name === "home") {
-    content = <HomeScreen profile={profile} listings={listings} categories={categories} favorites={favoriteIds} comparison={comparisonItems} refreshing={homeLoading} error={error} onRefresh={reload} onFavorite={toggleFavorite} onCompare={addComparison} onDetail={id => go({ name: "detail", id })} onOpen={openPath} onMenu={() => go({ name: "menu" })} />;
+    content = <HomeScreen key={route.path || "home"} initialSearch={route.path} brands={brands} profile={profile} listings={listings} categories={categories} favorites={favoriteIds} comparison={comparisonItems} refreshing={homeLoading} error={error} onRefresh={reload} onFavorite={toggleFavorite} onCompare={addComparison} onDetail={id => go({ name: "detail", id })} onOpen={openPath} onMenu={() => go({ name: "menu" })} />;
   } else if (route.name === "favorites") {
     content = <Page onRefresh={reload}><SectionTitle title="Yêu thích" subtitle={`${listings.length} tin xe đã lưu`} /><Notice text={error} />{listings.map(listingCard)}{!listings.length && !error ? <Text style={styles.empty}>Bạn chưa lưu tin xe nào.</Text> : null}</Page>;
   } else if (route.name === "detail") {

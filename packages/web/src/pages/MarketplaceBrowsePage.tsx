@@ -1,10 +1,12 @@
 import { ArrowRight, ArrowUpRight, Car, ChevronDown, Heart, MapPin, Search, ShieldCheck, SlidersHorizontal, Sparkles, X, Zap } from "lucide-react";
 import { type FormEvent, type MouseEvent, useEffect, useMemo, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useAuth } from "@ebike/shared-code/hooks";
-import { formatMarketplacePrice, marketplaceAPI, resolveMarketplaceMediaUrl, type MarketplaceCategory, type MarketplaceListing } from "../services/marketplace";
+import { formatMarketplacePrice, marketplaceAPI, resolveMarketplaceMediaUrl, type MarketplaceBrand, type MarketplaceCategory, type MarketplaceListing } from "../services/marketplace";
 
-import { listingCategory, normalizeVehicleText, provinceKey, vehicleCategories, type VehicleCategoryKey } from "../services/vehicleCategories";
+import { vehicleCategories, type VehicleCategoryKey } from "../services/vehicleCategories";
+import { emptyMarketplaceFilters, filterMarketplaceListings, invalidMarketplacePrice, marketplaceProvinceOptions, readMarketplaceFilters, writeMarketplaceFilters, type MarketplaceFilters } from "../../../shared-code/src/utils/marketplaceListingFilters";
+import MarketplaceAdvancedFilters from "../components/MarketplaceAdvancedFilters";
 import { ListingCompareButton } from "../components/ListingComparisonSelection";
 import "../styles/marketplace-browse.css";
 
@@ -12,17 +14,25 @@ const conditionLabel: Record<string, string> = { NEW: "Mới", LIKE_NEW: "Như m
 
 const MarketplaceBrowsePage = () => {
   const location = useLocation();
+  const [, setSearchParams] = useSearchParams();
   const { isAuthenticated } = useAuth();
   const [listings, setListings] = useState<MarketplaceListing[]>([]);
   const [categories, setCategories] = useState<MarketplaceCategory[]>([]);
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState<VehicleCategoryKey | "">("");
-  const [province, setProvince] = useState("");
-  const [applied, setApplied] = useState({ search: "", province: "", category: "" as VehicleCategoryKey | "" });
+  const [brands, setBrands] = useState<MarketplaceBrand[]>([]);
+  const applied = useMemo(() => readMarketplaceFilters(location.search), [location.search]);
+  const [draft, setDraft] = useState<MarketplaceFilters>(applied);
+  const [filterError, setFilterError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => { setDraft(applied); setFilterError(""); }, [applied]);
+  useEffect(() => {
+    let active = true;
+    void marketplaceAPI.brands().then(items => { if (active) setBrands(items); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -95,41 +105,32 @@ const MarketplaceBrowsePage = () => {
     setFavoriteIds((current) => { const next = new Set(current); result.saved ? next.add(item.publicId) : next.delete(item.publicId); return next; });
   };
 
-  const visible = useMemo(() => listings.filter((item) => {
-    const keyword = normalizeVehicleText(applied.search);
-    const kind = listingCategory(item, categories);
-    const label = vehicleCategories.find((entry) => entry.key === kind)?.label || "";
-    const text = normalizeVehicleText(`${item.title} ${item.description} ${item.province} ${label}`);
-    return (!applied.category || kind === applied.category)
-      && (!applied.province || provinceKey(item.province) === applied.province)
-      && (!keyword || text.includes(keyword));
-  }), [listings, categories, applied]);
-  const provinces = useMemo(() => {
-    const names = new Map<string, string>();
-    listings.forEach((item) => {
-      const key = provinceKey(item.province);
-      if (key && !names.has(key)) names.set(key, item.province.replace(/^(?:TP\.?|Thành phố|Tỉnh)\s+/i, "").trim());
-    });
-    return [...names].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, "vi"));
-  }, [listings]);
+  const visible = useMemo(() => filterMarketplaceListings(listings, categories, applied), [listings, categories, applied]);
+  const provinces = useMemo(() => marketplaceProvinceOptions(listings), [listings]);
   const scrollToResults = () => document.getElementById("vehicle-results")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const applyFilters = (next: MarketplaceFilters) => {
+    if (invalidMarketplacePrice(next)) {
+      setFilterError("Nhập khoảng giá hợp lệ theo đồng Việt Nam. Giá thấp nhất cần nhỏ hơn hoặc bằng giá cao nhất.");
+      return;
+    }
+    setFilterError("");
+    setSearchParams(writeMarketplaceFilters(location.search, next));
+    scrollToResults();
+  };
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setApplied({ search, province, category });
-    scrollToResults();
+    applyFilters(draft);
   };
   const selectCategory = (key: VehicleCategoryKey) => {
-    const next = category === key ? "" : key;
-    setCategory(next);
-    setApplied({ search, province, category: next });
-    scrollToResults();
+    const next: MarketplaceFilters = { ...draft, category: draft.category === key ? "" : key };
+    setDraft(next);
+    applyFilters(next);
   };
   const clearFilters = () => {
-    setSearch(""); setProvince(""); setCategory("");
-    setApplied({ search: "", province: "", category: "" });
+    setDraft(emptyMarketplaceFilters);
+    applyFilters(emptyMarketplaceFilters);
   };
-  const hasFilters = Boolean(applied.search || applied.province || applied.category);
-
+  const hasFilters = Object.keys(emptyMarketplaceFilters).some(key => applied[key as keyof MarketplaceFilters] !== emptyMarketplaceFilters[key as keyof MarketplaceFilters]);
   return (
     <div className="min-h-screen bg-[#fff8f5] pb-24 pt-28 text-[#171329]">
       <section className="relative mx-4 min-h-[540px] overflow-hidden rounded-[38px] bg-[#12082d] text-white shadow-[0_30px_90px_rgba(35,14,75,.28)] sm:mx-6">
@@ -144,15 +145,15 @@ const MarketplaceBrowsePage = () => {
       </section>
 
       <section className="vehicle-discovery" aria-label="Tìm kiếm và danh mục phương tiện">
-        <form id="vehicle-search" onSubmit={submitSearch} role="search" aria-label="Tìm kiếm xe" className="vehicle-search scroll-mt-28">
+        <form id="vehicle-search" onSubmit={submitSearch} role="search" aria-label="Tìm kiếm xe" className="vehicle-search flex-wrap scroll-mt-28">
           <label className="vehicle-search__keyword">
             <Search size={23} aria-hidden="true" />
-            <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm xe cộ..." aria-label="Từ khóa tìm xe" />
+            <input type="search" value={draft.keyword} maxLength={200} onChange={event => setDraft({ ...draft, keyword: event.target.value })} placeholder="Tìm xe cộ..." aria-label="Từ khóa tìm xe" />
           </label>
           <div className="vehicle-search__filters">
             <div className="vehicle-search__select vehicle-search__region">
               <MapPin size={19} aria-hidden="true" />
-              <select aria-label="Chọn khu vực" value={province} onChange={(event) => setProvince(event.target.value)}>
+              <select aria-label="Chọn khu vực" value={draft.province} onChange={event => setDraft({ ...draft, province: event.target.value })}>
                 <option value="">Chọn khu vực</option>
                 {provinces.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
               </select>
@@ -160,7 +161,7 @@ const MarketplaceBrowsePage = () => {
             </div>
             <div className="vehicle-search__select vehicle-search__category">
               <Car size={19} aria-hidden="true" />
-              <select aria-label="Chọn loại xe" value={category} onChange={(event) => setCategory(event.target.value as VehicleCategoryKey | "")}>
+              <select aria-label="Chọn loại xe" value={draft.category} onChange={event => setDraft({ ...draft, category: event.target.value as VehicleCategoryKey | "" })}>
                 <option value="">Tất cả xe cộ</option>
                 {vehicleCategories.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
               </select>
@@ -168,6 +169,8 @@ const MarketplaceBrowsePage = () => {
             </div>
             <button type="submit" className="vehicle-search__submit">Tìm xe <ArrowRight size={17} aria-hidden="true" /></button>
           </div>
+          <MarketplaceAdvancedFilters filters={draft} brands={brands} setFilters={setDraft} />
+          {filterError && <p role="alert" className="w-full text-sm text-red-700">{filterError}</p>}
         </form>
 
         <nav className="vehicle-categories" aria-label="Danh mục xe">

@@ -56,6 +56,7 @@ const AuthScreen = require('../src/AuthScreen').default;
 const AccountScreen = require('../src/AccountScreen').default;
 const Navigation = require('../Navigation').default;
 const Home = require('../src/HomeScreen').default;
+const { readMarketplaceFilters, writeMarketplaceFilters, filterMarketplaceListings } = require('../../shared-code/src/utils/marketplaceListingFilters');
 const { InboxScreen, ConversationScreen, mergeMessages } = require('../src/MessagesScreen');
 const Exchanges = require('../src/ExchangesScreen').default;
 const { metricAdvantage, recommendFromFacts } = require('../src/comparisonInsights');
@@ -80,6 +81,31 @@ async function press(tree, label) { await act(async () => { const nodes = tree.r
 async function nativeInput(tree, label, value) { await act(async () => { const field = tree.root.findAllByType('TextInput').find(node => node.props.accessibilityLabel === label); assert.ok(field, `Input ${label} exists`); field.props.onChangeText(value); await flush(); }); }
 
 (async () => {
+  await test('catalog links restore brand and price filters and support Vietnamese aliases', async () => {
+    const search = '?q=Honda+xe&province=TP.HCM&brand=3&maxPrice=45000000&sort=priceAsc';
+    const filters = readMarketplaceFilters(search);
+    assert.equal(filters.province, 'ho chi minh');
+    assert.equal(writeMarketplaceFilters('?ref=menu&brand=9', filters).get('ref'), 'menu');
+    assert.equal(writeMarketplaceFilters(search, filters).get('brand'), '3');
+    const fixtures = [
+      { ...listing, title: 'Xe Honda cao', publicId: 'high', brandId: 3, province: 'Sài Gòn', price: 42000000 },
+      { ...listing, title: 'Xe Honda rẻ', publicId: 'low', brandId: 3, province: 'Hồ Chí Minh', price: 28000000 },
+      { ...listing, title: 'Xe Honda quá ngân sách', publicId: 'outside', brandId: 3, province: 'HCM', price: 49000000 },
+      { ...listing, title: 'Xe Yamaha', publicId: 'other', brandId: 7, province: 'HCM', price: 22000000 },
+    ];
+    assert.deepEqual(filterMarketplaceListings(fixtures, [], filters).map(row => row.publicId), ['low', 'high']);
+    assert.deepEqual(fixtures.map(row => row.publicId), ['high', 'low', 'outside', 'other']);
+    const view = await render(Home, { initialSearch: search, listings: fixtures, categories: [], favorites: new Set(),
+      comparison: [], brands: [{ id: 3, name: 'Honda' }], onRefresh() {}, onFavorite() {}, onCompare() {}, onDetail() {}, onOpen() {}, onMenu() {} });
+    const names = view.root.findAllByType('Text').map(text);
+    assert.ok(names.indexOf('Xe Honda rẻ') < names.indexOf('Xe Honda cao'));
+    assert.equal(names.includes('Xe Honda quá ngân sách'), false);
+    await input(view, 'Giá từ (₫)', '60000000');
+    await press(view, 'Áp dụng bộ lọc xe');
+    assert.ok(view.root.findAllByType('Text').some(node => text(node) === 'Nhập khoảng giá hợp lệ theo đồng Việt Nam.'));
+    await dispose(view);
+  });
+
   await test('home shortcuts open native comparison, chatbot, and resume login destination', async () => {
     handle = async url => url === '/marketplace/categories' ? [] : url === '/marketplace/listings' ? [listing] : url === '/auth/login/enhanced' ? { token: 'test-token' } : url === '/auth/profile' ? { userId: 1, username: 'test', roles: [] } : [];
     const tree = await render(NativeApp, {});
