@@ -1,3 +1,4 @@
+import type { MarketplaceCounterOffer, MarketplaceOffer } from "../../../shared-code/src/utils/marketplaceOfferNegotiation";
 import type { MarketplaceTradeDetail } from "../../../shared-code/src/utils/marketplaceTradeDetail";
 import { apiClient } from "@ebike/shared-code/api";
 import { API_BASE_URL } from "@ebike/shared-code/config";
@@ -131,9 +132,13 @@ export const marketplaceAPI = {
     (await apiClient.get<MarketplaceConversation[]>("/marketplace/conversations")).data,
   createOffer: async (listingId: string, payload: { amount: number; depositAmount: number; message?: string; policyAccepted: boolean }) =>
     (await apiClient.post<Record<string, unknown>>(`/marketplace/listings/${listingId}/offers`, payload)).data,
-  myOffers: async () => (await apiClient.get<Array<Record<string, unknown>>>("/marketplace/offers/mine")).data,
+  myOffers: async () => (await apiClient.get<MarketplaceOffer[]>("/marketplace/offers/mine")).data,
   acceptOffer: async (offerId: string) =>
     (await apiClient.post<Record<string, unknown>>(`/marketplace/offers/${offerId}/accept`, { policyAccepted: true })).data,
+  counterOffer: async (offerId: string, body: MarketplaceCounterOffer) =>
+    (await apiClient.post<MarketplaceOffer>(`/marketplace/offers/${offerId}/counter`, body)).data,
+  closeOffer: async (offerId: string, action: "reject" | "withdraw") =>
+    (await apiClient.post<MarketplaceOffer>(`/marketplace/offers/${offerId}/${action}`)).data,
   myTransactions: async () =>
     (await apiClient.get<Array<Record<string, unknown>>>("/marketplace/transactions/mine")).data,
   tradeDetail: async (transactionId: string, signal?: AbortSignal) =>

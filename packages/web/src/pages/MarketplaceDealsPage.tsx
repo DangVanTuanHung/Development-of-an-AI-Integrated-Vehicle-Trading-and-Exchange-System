@@ -1,12 +1,14 @@
 import { ArrowUpRight, Bike, Check, CheckCircle2, CreditCard, HandCoins, MapPin, RefreshCw, ShieldCheck, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "@ebike/shared-code/hooks";
 import { formatMarketplacePrice, marketplaceAPI, resolveMarketplaceMediaUrl } from "../services/marketplace";
 import { marketplaceOfferStatusLabel, marketplacePaymentStatusLabel, marketplaceTransactionStatusLabel, marketplaceStatusTone, marketplaceTransactionProgress } from "../../../shared-code/src/utils/marketplaceStatus";
 import MarketplaceHandoverPanel from "../components/MarketplaceHandoverPanel";
 import MarketplaceTradeDetails from "../components/MarketplaceTradeDetails";
 import MarketplaceTradePaymentActions from "../components/MarketplaceTradePaymentActions";
+import MarketplaceOfferActions from "../components/MarketplaceOfferActions";
+import { orderMarketplaceOffers, type MarketplaceOffer } from "../../../shared-code/src/utils/marketplaceOfferNegotiation";
 import "../styles/marketplace-deals.css";
 
 type Row = Record<string, unknown>;
@@ -36,7 +38,9 @@ function Progress({ status }: { status: unknown }) {
 const MarketplaceDealsPage = () => {
   const { user } = useAuth();
   const { transactionId } = useParams();
-  const [offers, setOffers] = useState<Row[]>([]);
+  const [offers, setOffers] = useState<MarketplaceOffer[]>([]);
+  const [search] = useSearchParams();
+  const selectedOffer = search.get("offer") || undefined;
   const [transactions, setTransactions] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -51,6 +55,9 @@ const MarketplaceDealsPage = () => {
     finally { setLoading(false); }
   };
   useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    if (selectedOffer && !loading) document.getElementById("offer-" + selectedOffer)?.scrollIntoView({ block: "center" });
+  }, [selectedOffer, loading]);
   const act = async (key: string, action: () => Promise<unknown>) => {
     if (locked.current) return;
     locked.current = true; setBusy(key); setError("");
@@ -59,7 +66,7 @@ const MarketplaceDealsPage = () => {
     finally { locked.current = false; setBusy(""); }
   };
 
-  const waiting = offers.filter(row => ["PENDING", "COUNTERED"].includes(String(row.status))).length;
+  const waiting = offers.filter(row => row.status === "PENDING").length;
   const active = transactions.filter(row => !["COMPLETED", "CANCELLED", "REFUNDED"].includes(String(row.status))).length;
   const completed = transactions.filter(row => row.status === "COMPLETED").length;
   return <main className="deals-page"><div className="deals-container">
@@ -72,21 +79,20 @@ const MarketplaceDealsPage = () => {
     {error && <div className="deals-alert" role="alert">{error}{!user && <Link to="/auth">Đăng nhập</Link>}</div>}
     {loading && <p className="deals-loading" role="status">Đang tải giao dịch của bạn...</p>}
     <section className="deals-section" aria-labelledby="offers-heading"><div className="deals-section__heading"><div><span className="deals-section__icon"><HandCoins size={21} /></span><div><h2 id="offers-heading">Đề nghị mua bán <span>{offers.length}</span></h2><p>Giá đề nghị và phản hồi giữa hai bên.</p></div></div></div>
-      <div className="deals-list">{offers.map(offer => {
+      <div className="deals-list">{orderMarketplaceOffers(offers, selectedOffer).map(offer => {
         const seller = Number(offer.sellerId) === Number(user?.id);
-        return <article key={String(offer.publicId)} className="deals-card">
+        return <article key={offer.publicId} id={"offer-" + offer.publicId} className={`deals-card ${offer.publicId === selectedOffer ? "ring-2 ring-violet-500" : ""}`}>
           <VehicleImage row={offer} />
           <div className="deals-card__body"><div className="deals-card__top"><span className="deals-role">{seller ? "Bạn là người bán" : "Bạn là người mua"}</span><Status value={offer.status} offer /></div>
             <h3>{offer.listingPublicId ? <Link to={`/listing/${offer.listingPublicId}`}>{String(offer.listingTitle)}</Link> : String(offer.listingTitle)}</h3>
             <div className="deals-meta"><span><UserRound size={14} />{seller ? "Người mua" : "Người bán"}: {valueOrMissing(seller ? offer.buyerName : offer.sellerName)}</span>{!!offer.listingProvince && <span><MapPin size={14} />{String(offer.listingProvince)}</span>}</div>
             <dl className="deals-amounts"><div><dt>Giá đề nghị</dt><dd>{money(offer.amount)}</dd></div><div><dt>Tiền cọc dự kiến</dt><dd>{money(offer.depositAmount)}</dd></div></dl>
+            {offer.expiresAt && offer.status === "PENDING" && <p className="text-sm text-slate-600">Hạn phản hồi · {new Date(offer.expiresAt).toLocaleString("vi-VN")}</p>}
+            {offer.parentOfferPublicId && <Link to={"/deals?offer=" + offer.parentOfferPublicId} className="text-sm font-semibold text-violet-700">Xem đề nghị trước</Link>}
             {!!offer.message && <p className="deals-message">{String(offer.message)}</p>}
             {seller && <details className="deals-contact"><summary>Thông tin liên hệ người mua</summary><div><p><b>Họ tên:</b> {valueOrMissing(offer.buyerName)}</p><p><b>Điện thoại:</b> {valueOrMissing(offer.buyerPhone)}</p><p><b>Email:</b> {valueOrMissing(offer.buyerEmail)}</p><p><b>Nơi ở:</b> {valueOrMissing(offer.buyerAddress)}</p></div></details>}
-            {offer.status === "PENDING" && seller && <div className="deals-card__actions"><button type="button" disabled={!!busy} onClick={() => {
-              if (window.confirm("Bạn đồng ý chấp nhận đề nghị và hoàn lại toàn bộ số tiền đã trả nếu hai bên thống nhất hủy giao dịch?")) {
-                void act(String(offer.publicId), () => marketplaceAPI.acceptOffer(String(offer.publicId)));
-              }
-            }} className="deals-button"><CheckCircle2 size={17} />{busy === String(offer.publicId) ? "Đang chấp nhận..." : "Chấp nhận đề nghị"}</button></div>}
+            <MarketplaceOfferActions offer={offer} viewerId={user?.id == null ? undefined : Number(user.id)} busy={!!busy}
+              act={task => act(offer.publicId, task)} />
           </div>
         </article>;
       })}</div>

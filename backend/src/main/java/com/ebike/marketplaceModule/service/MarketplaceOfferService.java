@@ -85,10 +85,15 @@ public class MarketplaceOfferService {
     private String query(){return """
         select o.public_id as "publicId",l.public_id as "listingPublicId",l.title as "listingTitle",o.buyer_id as "buyerId",o.seller_id as "sellerId",
         b.username as "buyerName",s.username as "sellerName",o.proposed_by as "proposedBy",o.amount,o.deposit_amount as "depositAmount",o.exchange_value as "exchangeValue",
+        l.province as "listingProvince",
+        (select i.public_url from marketplace.vehicle_images i where i.listing_id=l.id and i.moderation_status='APPROVED'
+          order by i.primary_image desc,i.sort_order,i.id limit 1) as "listingImageUrl",
+        parent.public_id as "parentOfferPublicId",
         e.public_id as "exchangeListingPublicId",e.title as "exchangeListingTitle",o.message,o.status,o.expires_at as "expiresAt",o.created_at as "createdAt",o.parent_offer_id as "parentOfferId"
         from marketplace.offers o join marketplace.vehicle_listings l on l.id=o.listing_id
         join ebike_auth.users b on b.id=o.buyer_id join ebike_auth.users s on s.id=o.seller_id
         left join marketplace.vehicle_listings e on e.id=o.exchange_listing_id
+        left join marketplace.offers parent on parent.id=o.parent_offer_id
         """;}
     @Scheduled(fixedDelay=60000) @Transactional
     public void expire(){jdbc.update("update marketplace.offers set status='EXPIRED',responded_at=now() where status='PENDING' and expires_at<=now()");}
