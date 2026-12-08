@@ -10,19 +10,23 @@ export default function MarketplaceSavedSearches({ filters, categories, province
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
+  const generation = useRef(0);
+  const mounted = useRef(false);
   useEffect(() => {
+    mounted.current = true;
+    const captured = generation.current;
     const controller = new AbortController();
-    void marketplaceAPI.savedSearches(controller.signal).then(setItems).catch(() => {
+    void marketplaceAPI.savedSearches(controller.signal).then(value => { if (!controller.signal.aborted && captured === generation.current) setItems(value); }).catch(() => {
       if (!controller.signal.aborted) setError("Không tải được tìm kiếm đã lưu.");
     });
-    return () => controller.abort();
+    return () => { mounted.current = false; controller.abort(); };
   }, []);
   const run = async (task: () => Promise<void>) => {
     if (locked.current) return;
-    locked.current = true; setBusy(true); setError("");
+    locked.current = true; generation.current++; setBusy(true); setError("");
     try { await task(); }
-    catch { setError("Không cập nhật được tìm kiếm đã lưu."); }
-    finally { locked.current = false; setBusy(false); }
+    catch { if (mounted.current) setError("Không cập nhật được tìm kiếm đã lưu."); }
+    finally { locked.current = false; if (mounted.current) setBusy(false); }
   };
   return <details className="mb-6 rounded-xl border border-violet-100 bg-white p-4">
     <summary className="cursor-pointer text-sm font-bold text-violet-700">Tìm kiếm đã lưu</summary>
