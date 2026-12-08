@@ -11,7 +11,7 @@ const LISTING_BATCH = 12;
 type Decision = { row: Row; action: string };
 const titles: Record<OperationsView, string> = { overview: "Tổng quan vận hành", listings: "Kiểm duyệt tin", reports: "Báo cáo tin đăng", transactions: "Giao dịch" };
 const labels: Record<string, string> = { PENDING_REVIEW: "Chờ duyệt", PUBLISHED: "Đang hiển thị", REJECTED: "Cần sửa", SUSPENDED: "Đình chỉ", RESERVED: "Đang giao dịch", SOLD: "Đã bán", EXCHANGED: "Đã trao đổi", ARCHIVED: "Đã gỡ", OPEN: "Chờ xử lý", RESOLVED: "Đã xử lý", DISMISSED: "Đã bỏ qua", DISPUTED: "Tranh chấp", COMPLETED: "Hoàn tất", CANCELLED: "Đã hủy" };
-const actionNames: Record<string, string> = { APPROVE: "Duyệt tin", REQUEST_EDIT: "Yêu cầu sửa", REJECT: "Từ chối", HIDE: "Ẩn tin", RESTORE: "Chuyển chờ duyệt", ACKNOWLEDGE: "Ghi nhận", DISMISS: "Bỏ qua", DISPUTE: "Mở tranh chấp", RESUME: "Kết thúc tranh chấp" };
+const actionNames: Record<string, string> = { APPROVE: "Duyệt tin", REQUEST_EDIT: "Yêu cầu sửa", REJECT: "Từ chối", HIDE: "Ẩn tin", RESTORE: "Chuyển chờ duyệt", ACKNOWLEDGE: "Ghi nhận", DISMISS: "Bỏ qua", DISPUTE: "Mở tranh chấp", RESUME: "Ghi kết quả và tiếp tục", CANCEL: "Hủy và xử lý hoàn tiền" };
 const reasons = [
   ["MISSING_INFORMATION", "Thiếu thông tin"], ["INVALID_IMAGE", "Ảnh không phù hợp"], ["WRONG_CATEGORY", "Sai danh mục"],
   ["DUPLICATE_LISTING", "Tin trùng"], ["UNREALISTIC_PRICE", "Giá bất thường"], ["SUSPICIOUS_CONTENT", "Nội dung đáng ngờ"],
@@ -58,7 +58,7 @@ export default function StaffOperationsScreen({ token, view, staffId, onNavigate
     setBusy(true); setError(""); setSuccess("");
     const path = view === "listings" ? `listings/${value(row, "publicId")}/moderate`
       : view === "reports" ? `reports/${value(row, "id")}/resolve`
-      : `transactions/${value(row, "publicId")}/${action === "RESUME" ? "resume" : "dispute"}`;
+      : `transactions/${value(row, "publicId")}/${action === "DISPUTE" ? "dispute" : "resolve-dispute"}`;
     try {
       await request(`/manager/marketplace/${path}`, token, { body: { action, reason: view === "listings" && action !== "APPROVE" ? reason : undefined, note: note.trim() } });
       setDecision(null); setNote(""); setSuccess("Đã lưu kết quả xử lý."); await load();
@@ -72,7 +72,7 @@ export default function StaffOperationsScreen({ token, view, staffId, onNavigate
     if (view === "reports") return row.status === "OPEN"
       ? row.listingStatus === "PUBLISHED" ? ["HIDE", "DISMISS"] : ["ACKNOWLEDGE", "DISMISS"]
       : [];
-    if (view === "transactions") return row.status === "DISPUTED" ? ["RESUME"] : ["COMPLETED", "CANCELLED", "REFUNDED"].includes(value(row, "status")) ? [] : ["DISPUTE"];
+    if (view === "transactions") return row.status === "DISPUTED" ? ["RESUME", "CANCEL"] : ["COMPLETED", "CANCELLED", "REFUNDED"].includes(value(row, "status")) ? [] : ["DISPUTE"];
     return [];
   };
   const filtered = rows.filter(row => (!status || row.status === status) &&
