@@ -80,7 +80,11 @@ const MarketplaceDealsPage = () => {
             <dl className="deals-amounts"><div><dt>Giá đề nghị</dt><dd>{money(offer.amount)}</dd></div><div><dt>Tiền cọc dự kiến</dt><dd>{money(offer.depositAmount)}</dd></div></dl>
             {!!offer.message && <p className="deals-message">{String(offer.message)}</p>}
             {seller && <details className="deals-contact"><summary>Thông tin liên hệ người mua</summary><div><p><b>Họ tên:</b> {valueOrMissing(offer.buyerName)}</p><p><b>Điện thoại:</b> {valueOrMissing(offer.buyerPhone)}</p><p><b>Email:</b> {valueOrMissing(offer.buyerEmail)}</p><p><b>Nơi ở:</b> {valueOrMissing(offer.buyerAddress)}</p></div></details>}
-            {offer.status === "PENDING" && seller && <div className="deals-card__actions"><button type="button" disabled={!!busy} onClick={() => void act(String(offer.publicId), () => marketplaceAPI.acceptOffer(String(offer.publicId)))} className="deals-button"><CheckCircle2 size={17} />{busy === String(offer.publicId) ? "Đang chấp nhận..." : "Chấp nhận đề nghị"}</button></div>}
+            {offer.status === "PENDING" && seller && <div className="deals-card__actions"><button type="button" disabled={!!busy} onClick={() => {
+              if (window.confirm("Bạn đồng ý chấp nhận đề nghị và hoàn lại toàn bộ số tiền đã trả nếu hai bên thống nhất hủy giao dịch?")) {
+                void act(String(offer.publicId), () => marketplaceAPI.acceptOffer(String(offer.publicId)));
+              }
+            }} className="deals-button"><CheckCircle2 size={17} />{busy === String(offer.publicId) ? "Đang chấp nhận..." : "Chấp nhận đề nghị"}</button></div>}
           </div>
         </article>;
       })}</div>

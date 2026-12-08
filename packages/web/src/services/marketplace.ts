@@ -163,11 +163,11 @@ export const marketplaceAPI = {
     (await apiClient.get<{ typing: boolean }>(`/marketplace/conversations/${conversationId}/typing`)).data,
   conversations: async () =>
     (await apiClient.get<MarketplaceConversation[]>("/marketplace/conversations")).data,
-  createOffer: async (listingId: string, payload: { amount: number; depositAmount: number; message?: string }) =>
+  createOffer: async (listingId: string, payload: { amount: number; depositAmount: number; message?: string; policyAccepted: boolean }) =>
     (await apiClient.post<Record<string, unknown>>(`/marketplace/listings/${listingId}/offers`, payload)).data,
   myOffers: async () => (await apiClient.get<Array<Record<string, unknown>>>("/marketplace/offers/mine")).data,
   acceptOffer: async (offerId: string) =>
-    (await apiClient.post<Record<string, unknown>>(`/marketplace/offers/${offerId}/accept`)).data,
+    (await apiClient.post<Record<string, unknown>>(`/marketplace/offers/${offerId}/accept`, { policyAccepted: true })).data,
   myTransactions: async () =>
     (await apiClient.get<Array<Record<string, unknown>>>("/marketplace/transactions/mine")).data,
   createPayment: async (transactionId: string, stage: "DEPOSIT" | "FINAL", provider: "VNPAY" | "BANK_TRANSFER" | "CASH_ON_DELIVERY") =>
