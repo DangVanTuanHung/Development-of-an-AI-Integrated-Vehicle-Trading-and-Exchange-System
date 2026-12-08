@@ -62,6 +62,9 @@ export type MarketplaceDraftAdvice = { title: string; description: string; sugge
 export type MarketplaceVisionResult = { visionAvailable: boolean; title?: string; description?: string; categorySlug?: string; brand?: string; model?: string; variant?: string; manufactureYear?: number; registrationYear?: number; mileageKm?: number; exteriorColor?: string; fuelType?: string; transmission?: string; engineCapacityCc?: number; rangeKm?: number; seats?: number; origin?: string; condition?: string; confidence: number; detectedFeatures: string[]; imageFeedback: string[]; requiredFields: string[] };
 
 export const marketplaceAPI = {
+  recordView: async (id: string) => { await apiClient.post("/marketplace/discovery/recent/" + id); },
+  recentViews: async (signal?: AbortSignal) => (await apiClient.get<MarketplaceListing[]>("/marketplace/discovery/recent", { signal })).data,
+  clearRecentViews: async () => { await apiClient.delete("/marketplace/discovery/recent"); },
   categories: async () => (await apiClient.get<MarketplaceCategory[]>("/marketplace/categories")).data,
     brands: async () => (await apiClient.get<MarketplaceBrand[]>("/marketplace/brands")).data,
     models: async () => (await apiClient.get<MarketplaceModel[]>("/marketplace/models")).data,
