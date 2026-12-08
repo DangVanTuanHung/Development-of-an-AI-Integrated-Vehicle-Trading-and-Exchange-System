@@ -3,11 +3,13 @@ import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { mediaUrl, priceText, request } from "./api";
 import { Action, ErrorNotice, Loading, Screen, errorMessage, ui } from "./ui";
 import Icon from "./Icon";
+import HandoverPanel from "./HandoverPanel";
+import type { HandoverFields } from "../../shared-code/src/utils/marketplaceHandover";
 import { marketplaceOfferStatusLabel, marketplacePaymentStatusLabel, marketplaceTransactionStatusLabel, marketplaceStatusTone, marketplaceTransactionProgress } from "../../shared-code/src/utils/marketplaceStatus";
 
 type Vehicle = { listingTitle: string; listingPublicId?: string; listingImageUrl?: string | null; listingProvince?: string; buyerName?: string; sellerName?: string };
 type Offer = Vehicle & { publicId: string; amount: number; depositAmount: number; status: string; sellerId: number; buyerPhone?: string; buyerEmail?: string; buyerAddress?: string; message?: string };
-type Transaction = Vehicle & { publicId: string; transactionNumber: string; buyerId: number; sellerId: number; agreedPrice: number; depositAmount: number; status: string; paymentPublicId?: string; paymentStatus?: string; paymentProvider?: string; paymentStage?: string; paymentReference?: string; paymentAmount?: number };
+type Transaction = Vehicle & HandoverFields & { publicId: string; transactionNumber: string; buyerId: number; sellerId: number; agreedPrice: number; depositAmount: number; status: string; paymentPublicId?: string; paymentStatus?: string; paymentProvider?: string; paymentStage?: string; paymentReference?: string; paymentAmount?: number };
 const tones = { success: { backgroundColor: "#e7f5ed", color: "#217546" }, warning: { backgroundColor: "#fff5de", color: "#9a6411" }, danger: { backgroundColor: "#fcebed", color: "#b33547" }, neutral: { backgroundColor: "#f0edf3", color: "#80718b" } };
 
 function Badge({ status, label }: { status: string; label: string }) {
@@ -37,7 +39,14 @@ export default function DealsScreen({ token, userId, onExchanges, onDetail }: { 
   const [offers, setOffers] = useState<Offer[]>([]); const [transactions, setTransactions] = useState<Transaction[]>([]); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [version, setVersion] = useState(0); const locked = useRef(false);
   const load = async () => { const [nextOffers, nextTransactions] = await Promise.all([request<Offer[]>("/marketplace/offers/mine", token), request<Transaction[]>("/marketplace/transactions/mine", token)]); setOffers(nextOffers); setTransactions(nextTransactions); };
   useEffect(() => { let active = true; setLoading(true); setError(""); void Promise.all([request<Offer[]>("/marketplace/offers/mine", token), request<Transaction[]>("/marketplace/transactions/mine", token)]).then(([nextOffers, nextTransactions]) => { if (active) { setOffers(nextOffers); setTransactions(nextTransactions); } }).catch(cause => { if (active) setError(errorMessage(cause)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [token, version]);
-  const act = async (path: string, body?: unknown) => { if (locked.current) return; locked.current = true; setBusy(true); setError(""); try { await request(path, token, { method: "POST", body }); await load(); } catch (cause) { setError(errorMessage(cause)); } finally { locked.current = false; setBusy(false); } };
+  const run = async (task: () => Promise<unknown>) => {
+    if (locked.current) return;
+    locked.current = true; setBusy(true); setError("");
+    try { await task(); await load(); }
+    catch (cause) { setError(errorMessage(cause)); }
+    finally { locked.current = false; setBusy(false); }
+  };
+  const act = (path: string, body?: unknown) => run(() => request(path, token, { method: "POST", body }));
   const payment = (tx: Transaction, stage: string, provider: string) => void act("/marketplace/transactions/" + tx.publicId + "/payments", { stage, provider });
   const waiting = offers.filter(row => ["PENDING", "COUNTERED"].includes(row.status)).length;
   const active = transactions.filter(row => !["COMPLETED", "CANCELLED", "REFUNDED"].includes(row.status)).length;
@@ -71,7 +80,7 @@ export default function DealsScreen({ token, userId, onExchanges, onDetail }: { 
         {seller && pending && tx.paymentPublicId ? <Action tone="success" title={tx.paymentProvider === "CASH_ON_DELIVERY" ? "Xác nhận nhận tiền mặt và bàn giao" : "Xác nhận đã nhận chuyển khoản"} disabled={busy} onPress={() => Alert.alert("Xác nhận đã nhận tiền?", "Chỉ xác nhận sau khi đã đối chiếu khoản tiền thực nhận.", [{ text: "Quay lại", style: "cancel" }, { text: "Đã nhận tiền", onPress: () => void act("/marketplace/payments/" + tx.paymentPublicId + "/confirm") }])} /> : null}
         {buyer && tx.status === "DEPOSIT_PENDING" && !tx.paymentPublicId ? <><Action title="Chọn chuyển khoản tiền cọc" disabled={busy} onPress={() => payment(tx, "DEPOSIT", "BANK_TRANSFER")} /><Action title="Chọn tiền mặt khi nhận xe" secondary disabled={busy} onPress={() => payment(tx, "FINAL", "CASH_ON_DELIVERY")} /></> : null}
         {buyer && ["DEPOSIT_PAID", "INSPECTION_PENDING"].includes(tx.status) && tx.paymentStage === "DEPOSIT" && tx.paymentStatus === "PAID" ? <Action title="Thanh toán phần còn lại" disabled={busy} onPress={() => payment(tx, "FINAL", "BANK_TRANSFER")} /> : null}
-        {buyer && tx.status === "FULLY_PAID" ? <Action tone="success" title="Xác nhận đã nhận xe" disabled={busy} onPress={() => Alert.alert("Bạn đã nhận xe?", "Xác nhận sẽ hoàn tất giao dịch.", [{ text: "Quay lại", style: "cancel" }, { text: "Đã nhận xe", onPress: () => void act("/marketplace/transactions/" + tx.publicId + "/handover/confirm") }])} /> : null}
+        {buyer || seller ? <HandoverPanel transaction={tx} buyer={buyer} busy={busy} token={token} run={run} /> : null}
       </View></View>;
     })}
     {!transactions.length && !loading ? <View style={s.empty}><Icon name="wallet-outline" size={32} color="#b19cc0" /><Text style={s.emptyTitle}>Chưa có giao dịch đang xử lý.</Text><Text style={s.emptyText}>Khi đề nghị được chấp nhận, thanh toán và bàn giao sẽ hiển thị tại đây.</Text></View> : null}
