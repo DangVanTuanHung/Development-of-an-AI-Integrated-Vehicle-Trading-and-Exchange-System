@@ -4,7 +4,7 @@ import type { MarketplaceFilters } from "../../../shared-code/src/utils/marketpl
 import { savedSearchFilters, savedSearchLink, type SavedMarketplaceSearch } from "../../../shared-code/src/utils/marketplaceSavedSearch";
 import { marketplaceAPI, type MarketplaceCategory } from "../services/marketplace";
 
-export default function MarketplaceSavedSearches({ filters, categories }: { filters: MarketplaceFilters; categories: MarketplaceCategory[] }) {
+export default function MarketplaceSavedSearches({ filters, categories, provinces }: { filters: MarketplaceFilters; categories: MarketplaceCategory[]; provinces: { value: string; label: string }[] }) {
   const [items, setItems] = useState<SavedMarketplaceSearch[]>([]);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -31,7 +31,7 @@ export default function MarketplaceSavedSearches({ filters, categories }: { filt
       event.preventDefault();
       void run(async () => {
         const category = categories.find(item => item.slug === filters.category || filters.category === "xe-tai" && item.slug === "xe-thuong-mai");
-        await marketplaceAPI.saveSearch(name.trim(), savedSearchFilters(filters, category?.id));
+        await marketplaceAPI.saveSearch(name.trim(), savedSearchFilters(filters, category?.id, provinces.find(item => item.value === filters.province)?.label));
         setName("");
         setItems(await marketplaceAPI.savedSearches());
       });

@@ -7,10 +7,11 @@ export type SavedMarketplaceSearch = {
   createdAt: string;
 };
 
-export function savedSearchFilters(filters: MarketplaceFilters, categoryId?: number) {
+export function savedSearchFilters(filters: MarketplaceFilters, categoryId?: number, provinceLabel?: string) {
   const result: Record<string, string> = {};
   if (filters.keyword.trim()) result.q = filters.keyword.trim();
   if (categoryId) result.categoryId = String(categoryId);
+  if (filters.province) result.province = provinceLabel || filters.province;
   if (filters.brandId) result.brandId = filters.brandId;
   if (filters.minPrice) result.minPrice = filters.minPrice;
   if (filters.maxPrice) result.maxPrice = filters.maxPrice;
