@@ -1,3 +1,4 @@
+import type { ListingManagementAction, ListingManagementStatistics } from "../../../shared-code/src/utils/marketplaceListingManagement";
 import type { MarketplaceCounterOffer, MarketplaceOffer } from "../../../shared-code/src/utils/marketplaceOfferNegotiation";
 import type { MarketplaceTradeDetail } from "../../../shared-code/src/utils/marketplaceTradeDetail";
 import { apiClient } from "@ebike/shared-code/api";
@@ -80,6 +81,10 @@ export const marketplaceAPI = {
     (await apiClient.post<MarketplaceListing>(`/marketplace/listings/${id}/edit`, payload)).data,
   removeListingImage: async (id: string, url: string) =>
     (await apiClient.post<MarketplaceListing>(`/marketplace/listings/${id}/remove-image`, { url })).data,
+  manageListing: async (id: string, action: ListingManagementAction) =>
+    (await apiClient.post<MarketplaceListing>(`/marketplace/listings/${id}/manage/${action}`)).data,
+  listingStatistics: async (id: string, signal?: AbortSignal) =>
+    (await apiClient.get<ListingManagementStatistics>(`/marketplace/listings/${id}/statistics`, { signal })).data,
   withdrawListing: async (id: string) =>
     (await apiClient.post<MarketplaceListing>(`/marketplace/listings/${id}/withdraw`)).data,
   createListing: async (payload: Record<string, unknown>) =>
