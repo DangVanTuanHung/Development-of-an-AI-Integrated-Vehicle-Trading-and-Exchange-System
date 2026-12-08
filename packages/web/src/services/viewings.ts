@@ -17,7 +17,7 @@ const root = "/marketplace/viewing-requests";
 export const viewingAPI = {
   list: async () => (await apiClient.get<ViewingSummary[]>(root)).data,
   detail: async (id: string) => (await apiClient.get<ViewingDetail>(root + "/" + id)).data,
-  pdf: async (id: string) => (await apiClient.get<Blob>(root + "/" + id + "/pdf", { responseType: "blob" })).data,
+  pdf: async (id: string) => (await apiClient.get<Blob>(root + "/" + id + "/pdf", { responseType: "blob", headers: { Accept: "application/pdf" } })).data,
   meetingSuggestions: async (id: string, buyerLocationId: number, sellerLocationId: number) =>
     (await apiClient.post<MeetingSuggestionsResult>(root + "/" + id + "/meeting-suggestions", { buyerLocationId, sellerLocationId }, { timeout: 65000 })).data,
   create: async (payload: { listingId: string; durationMinutes: number; availability: AvailabilityInput; note: string }) => (await apiClient.post<ViewingDetail>(root, payload)).data,

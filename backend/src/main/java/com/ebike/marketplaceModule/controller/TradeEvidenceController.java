@@ -42,7 +42,9 @@ public class TradeEvidenceController {
     }
     @GetMapping("/{evidence}") @Transactional(readOnly=true)
     public ResponseEntity<Resource> file(Authentication auth,@PathVariable UUID id,@PathVariable UUID evidence){
-        trades.detail(auth.getName(),id);
+        long actor=trades.actor(auth.getName());
+        var transaction=trades.read(id);
+        if(!trades.participant(transaction,actor)&&!trades.staff(actor))throw forbidden();
         var row=trades.one("select e.* from marketplace.transaction_evidence e join marketplace.transactions t on t.id=e.transaction_id where t.public_id=? and e.public_id=?",id,evidence);
         Path path=root.resolve((String)row.get("file_key")).normalize();if(!path.startsWith(root)||!Files.isRegularFile(path))throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header("X-Content-Type-Options","nosniff").header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment().filename((String)row.get("file_name"),StandardCharsets.UTF_8).build().toString()).contentType(MediaType.parseMediaType((String)row.get("mime_type"))).body(new FileSystemResource(path));

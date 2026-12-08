@@ -26,12 +26,29 @@ public class MarketplaceCatalogController {
  @PostMapping("/{kind}") @Transactional
  public Map<String,Object> save(Authentication auth,@PathVariable String kind,@RequestBody Entry entry) {
   String table=table(kind);
-  if(entry.name()==null || entry.name().isBlank() || entry.name().length()>120 || entry.slug()==null || !entry.slug().matches("[a-z0-9]+(?:-[a-z0-9]+)*") || entry.slug().length()>140 || entry.active()==null)
+  try {
+  if(entry.id()!=null&&entry.id()<=0 || entry.name()==null || entry.name().isBlank() || entry.name().length()>120 || entry.slug()==null || !entry.slug().matches("[a-z0-9]+(?:-[a-z0-9]+)*") || entry.slug().length()>140 || entry.active()==null)
    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Tên tối đa 120 ký tự, mã gồm chữ thường, số và dấu gạch ngang");
   Long id=entry.id();
+  if(id!=null) {
+   var existing=jdbc.queryForList("select * from "+table+" where id=? for update",id);
+   if(existing.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Không tìm thấy danh mục.");
+   if("categories".equals(kind)&&!Objects.equals(existing.get(0).get("slug"),entry.slug())
+     &&Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from marketplace.vehicle_listings where category_id=? union all select 1 from marketplace.vehicle_models where category_id=?)",Boolean.class,id,id)))
+    throw new ResponseStatusException(HttpStatus.CONFLICT,"Loại xe đang được sử dụng, hãy giữ mã để bảo toàn liên kết bộ lọc.");
+   if("models".equals(kind)) {
+    var current=existing.get(0);
+    boolean moved=!Objects.equals(((Number)current.get("brand_id")).longValue(),entry.brandId())
+      ||!Objects.equals(((Number)current.get("category_id")).longValue(),entry.categoryId());
+    if(moved&&Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from marketplace.vehicle_listings where model_id=?)",Boolean.class,id)))
+     throw new ResponseStatusException(HttpStatus.CONFLICT,"Dòng xe đã có tin đăng, hãy tạo dòng xe mới khi đổi hãng hoặc loại.");
+   }
+  }
   if("models".equals(kind)) {
    if(entry.brandId()==null || entry.categoryId()==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Chọn hãng và danh mục");
-   Integer valid=jdbc.queryForObject("select count(*) from marketplace.vehicle_brands b cross join marketplace.vehicle_categories c where b.id=? and c.id=? and b.active and c.active",Integer.class,entry.brandId(),entry.categoryId());
+   jdbc.queryForList("select id from marketplace.vehicle_brands where id=? for share",entry.brandId());
+   jdbc.queryForList("select id from marketplace.vehicle_categories where id=? for share",entry.categoryId());
+   Integer valid=jdbc.queryForObject("select count(*) from marketplace.vehicle_brands b cross join marketplace.vehicle_categories c where b.id=? and c.id=? and (?=false or (b.active and c.active))",Integer.class,entry.brandId(),entry.categoryId(),entry.active());
    if(valid==null || valid==0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Hãng hoặc danh mục đã ngừng sử dụng");
    if(id==null) id=jdbc.queryForObject("insert into "+table+"(name,slug,active,brand_id,category_id) values (?,?,?,?,?) returning id",Long.class,entry.name().trim(),entry.slug(),entry.active(),entry.brandId(),entry.categoryId());
    else if(jdbc.update("update "+table+" set name=?,slug=?,active=?,brand_id=?,category_id=? where id=?",entry.name().trim(),entry.slug(),entry.active(),entry.brandId(),entry.categoryId(),id)==0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
@@ -41,5 +58,8 @@ public class MarketplaceCatalogController {
   }
   AdminAuditLog log=new AdminAuditLog();log.setActor(auth.getName());log.setAction("CATALOG_SAVE");log.setTarget(kind+" #"+id+" "+entry.name());log.setIpAddress("system");audit.save(log);
   return Map.of("id",id);
+  } catch(org.springframework.dao.DuplicateKeyException duplicate) {
+   throw new ResponseStatusException(HttpStatus.CONFLICT,"Tên hoặc mã danh mục đã tồn tại.");
+  }
  }
 }

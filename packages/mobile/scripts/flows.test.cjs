@@ -56,6 +56,7 @@ const AuthScreen = require('../src/AuthScreen').default;
 const AccountScreen = require('../src/AccountScreen').default;
 const Navigation = require('../Navigation').default;
 const Home = require('../src/HomeScreen').default;
+const { readMarketplaceFilters, writeMarketplaceFilters, filterMarketplaceListings } = require('../../shared-code/src/utils/marketplaceListingFilters');
 const { InboxScreen, ConversationScreen, mergeMessages } = require('../src/MessagesScreen');
 const Exchanges = require('../src/ExchangesScreen').default;
 const { metricAdvantage, recommendFromFacts } = require('../src/comparisonInsights');
@@ -64,6 +65,9 @@ const { ComparisonTable, RecommendationCard, VehiclePhoto } = require('../src/Co
 const Notifications = require('../src/NotificationsScreen').default;
 const Support = require('../src/SupportScreen').default;
 const Deals = require('../src/DealsScreen').default;
+const TradeDetail = require('../src/TradeDetailScreen').default;
+const SellerProfile = require('../src/SellerProfileScreen').default;
+const MyReports = require('../src/MyReportsScreen').default;
 const listing = { publicId: 'one', title: 'Xe A', sellerId: 2, sellerName: 'Seller', price: 30000000, categoryId: 7, province: 'HCM', description: 'Xe test', condition: 'USED' };
 const pause = () => new Promise(resolve => setImmediate(resolve));
 async function flush() { for (let i = 0; i < 6; i++) await pause(); }
@@ -77,6 +81,125 @@ async function press(tree, label) { await act(async () => { const nodes = tree.r
 async function nativeInput(tree, label, value) { await act(async () => { const field = tree.root.findAllByType('TextInput').find(node => node.props.accessibilityLabel === label); assert.ok(field, `Input ${label} exists`); field.props.onChangeText(value); await flush(); }); }
 
 (async () => {
+  await test('comparison budgets and needs never cross signed-in account boundaries', async () => {
+    const previousStorage = global.sessionStorage;
+    const data = new Map();
+    global.sessionStorage = { getItem: key => data.get(key) || null, setItem: (key, value) => data.set(key, value) };
+    try {
+      const { saveComparisonSession, readComparisonSession } = require('../../web/src/services/comparisonSession');
+      const session = { budget: '30000000', needs: 'Đi làm', priority: 'BALANCED', analysis: null, scrollTop: 120 };
+      saveComparisonSession('isolation-vehicle', session, 'account-a');
+      assert.equal(readComparisonSession('isolation-vehicle', 'account-a').needs, 'Đi làm');
+      assert.equal(readComparisonSession('isolation-vehicle', 'account-b'), null);
+      assert.equal(readComparisonSession('isolation-vehicle'), null);
+      saveComparisonSession('isolation-vehicle', { ...session, budget: '90000000' }, 'account-b');
+      assert.equal(readComparisonSession('isolation-vehicle', 'account-a').budget, '30000000');
+      assert.equal(readComparisonSession('isolation-vehicle', 'account-b').budget, '90000000');
+    } finally { global.sessionStorage = previousStorage; }
+  });
+  await test('comparison selection persists and restores without overwriting newer choices', async () => {
+    const Saved = require('../src/SavedComparison').default;
+    let restored;
+    handle = async (url, token, options = {}) => options.body ? {} : url.endsWith('/comparison') ? ['one'] : listing;
+    const props = { token: 'comparison-test', selected: [listing], onSelect(items) { restored = items; } };
+    const tree = await render(Saved, props);
+    await action(tree, 'Lưu danh sách vào tài khoản');
+    assert.deepEqual(calls.find(call => call.body).body, { ids: ['one'] });
+    await action(tree, 'Mở danh sách đã lưu');
+    assert.deepEqual(restored.map(item => item.publicId), ['one']);
+    let resolve;
+    restored = undefined;
+    handle = async url => url.endsWith('/comparison') ? new Promise(done => { resolve = done; }) : listing;
+    await action(tree, 'Mở danh sách đã lưu');
+    await act(async () => { tree.update(React.createElement(Saved, { ...props, selected: [{ ...listing, publicId: 'two' }] })); await flush(); });
+    await act(async () => { resolve(['one']); await flush(); });
+    assert.equal(restored, undefined);
+    await dispose(tree);
+  });
+  await test('catalog tab changes discard late responses and filters support Vietnamese names', async () => {
+    const { filterVehicleCatalog } = require('../../shared-code/src/utils/vehicleCatalog');
+    const catalog = [{ id: 1, name: 'Ô tô điện', slug: 'oto-dien', active: true, brand_id: 4, category_id: 9 },
+      { id: 2, name: 'Xe tải', slug: 'xe-tai', active: false, brand_id: 5, category_id: 9 }];
+    assert.deepEqual(filterVehicleCatalog(catalog, 'o to', 'active').map(row => row.id), [1]);
+    assert.deepEqual(filterVehicleCatalog(catalog, '', '', '5', '9').map(row => row.id), [2]);
+    let oldResolve;
+    let first = true;
+    handle = async url => {
+      if (url.endsWith('/categories') && first) { first = false; return new Promise(resolve => { oldResolve = resolve; }); }
+      return url.endsWith('/brands') ? [{ id: 4, name: 'Brand latest', slug: 'brand', active: true }] : [];
+    };
+    const tree = await render(AdminCatalog, { token: 'catalog-test' });
+    await act(async () => { tree.root.findAllByType(Choices).find(node => !node.props.label).props.onChange('brands'); await flush(); });
+    await act(async () => { oldResolve([{ id: 99, name: 'Stale category', slug: 'stale', active: true }]); await flush(); });
+    assert.equal(tree.root.findAllByType(Action).some(node => node.props.title === 'Sửa Stale category'), false);
+    assert.ok(tree.root.findAllByType(Action).some(node => node.props.title === 'Sửa Brand latest'));
+    await dispose(tree);
+  });
+  await test('recent vehicles require confirmation and clear only the signed-in history', async () => {
+    const Recent = require('../src/RecentViews').default;
+    handle = async (url, token, options = {}) => options.method === 'DELETE' ? {} : [listing];
+    let opened;
+    const tree = await render(Recent, { token: 'recent-test', onDetail(id) { opened = id; } });
+    await action(tree, listing.title);
+    assert.equal(opened, listing.publicId);
+    await action(tree, 'Xóa lịch sử xe đã xem');
+    assert.equal(calls.some(call => call.method === 'DELETE'), false);
+    await act(async () => { lastAlert[2].find(button => button.text === 'Xóa lịch sử').onPress(); await flush(); });
+    assert.ok(calls.some(call => call.url === '/marketplace/discovery/recent' && call.method === 'DELETE'));
+    assert.equal(tree.root.findAllByType(Action).some(node => node.props.title === listing.title), false);
+    await dispose(tree);
+  });
+  await test('saved catalog filters round-trip province category brand and price', async () => {
+    const { savedSearchFilters, savedSearchLink } = require('../../shared-code/src/utils/marketplaceSavedSearch');
+    const filters = readMarketplaceFilters('?category=xe-tai&province=TP.HCM&brand=3&minPrice=10&sort=priceAsc');
+    const stored = savedSearchFilters(filters, 9, 'Ho Chi Minh');
+    assert.equal(stored.province, 'Ho Chi Minh');
+    const reopened = readMarketplaceFilters(savedSearchLink({ filters: stored }, [{ id: 9, slug: 'xe-thuong-mai' }]).split('?')[1]);
+    assert.deepEqual(reopened, filters);
+    const Saved = require('../src/SavedSearches').default;
+    let searches = [];
+    handle = async (url, token, options = {}) => {
+      if (options.body) { searches = [{ id: 1, name: options.body.name, filters: options.body.filters }]; return {}; }
+      if (options.method === 'DELETE') { searches = []; return {}; }
+      return searches;
+    };
+    let opened;
+    const tree = await render(Saved, { token: 'saved-test', filters, categories: [{ id: 9, slug: 'xe-thuong-mai' }],
+      provinces: [{ value: 'ho chi minh', label: 'Ho Chi Minh' }], onOpen(path) { opened = path; } });
+    await input(tree, 'Tên bộ lọc', '  Xe gia đình  ');
+    await action(tree, 'Lưu bộ lọc hiện tại');
+    assert.equal(calls.find(call => call.body).body.name, 'Xe gia đình');
+    await action(tree, 'Xe gia đình');
+    assert.equal(readMarketplaceFilters(opened.split('?')[1]).brandId, '3');
+    await action(tree, 'Xóa bộ lọc Xe gia đình');
+    assert.equal(searches.length, 0);
+    await dispose(tree);
+  });
+  await test('catalog links restore brand and price filters and support Vietnamese aliases', async () => {
+    const search = '?q=Honda+xe&province=TP.HCM&brand=3&maxPrice=45000000&sort=priceAsc';
+    const filters = readMarketplaceFilters(search);
+    assert.equal(filters.province, 'ho chi minh');
+    assert.equal(writeMarketplaceFilters('?ref=menu&brand=9', filters).get('ref'), 'menu');
+    assert.equal(writeMarketplaceFilters(search, filters).get('brand'), '3');
+    const fixtures = [
+      { ...listing, title: 'Xe Honda cao', publicId: 'high', brandId: 3, province: 'Sài Gòn', price: 42000000 },
+      { ...listing, title: 'Xe Honda rẻ', publicId: 'low', brandId: 3, province: 'Hồ Chí Minh', price: 28000000 },
+      { ...listing, title: 'Xe Honda quá ngân sách', publicId: 'outside', brandId: 3, province: 'HCM', price: 49000000 },
+      { ...listing, title: 'Xe Yamaha', publicId: 'other', brandId: 7, province: 'HCM', price: 22000000 },
+    ];
+    assert.deepEqual(filterMarketplaceListings(fixtures, [], filters).map(row => row.publicId), ['low', 'high']);
+    assert.deepEqual(fixtures.map(row => row.publicId), ['high', 'low', 'outside', 'other']);
+    const view = await render(Home, { initialSearch: search, listings: fixtures, categories: [], favorites: new Set(),
+      comparison: [], brands: [{ id: 3, name: 'Honda' }], onRefresh() {}, onFavorite() {}, onCompare() {}, onDetail() {}, onOpen() {}, onMenu() {} });
+    const names = view.root.findAllByType('Text').map(text);
+    assert.ok(names.indexOf('Xe Honda rẻ') < names.indexOf('Xe Honda cao'));
+    assert.equal(names.includes('Xe Honda quá ngân sách'), false);
+    await input(view, 'Giá từ (₫)', '60000000');
+    await press(view, 'Áp dụng bộ lọc xe');
+    assert.ok(view.root.findAllByType('Text').some(node => text(node) === 'Nhập khoảng giá hợp lệ theo đồng Việt Nam.'));
+    await dispose(view);
+  });
+
   await test('home shortcuts open native comparison, chatbot, and resume login destination', async () => {
     handle = async url => url === '/marketplace/categories' ? [] : url === '/marketplace/listings' ? [listing] : url === '/auth/login/enhanced' ? { token: 'test-token' } : url === '/auth/profile' ? { userId: 1, username: 'test', roles: [] } : [];
     const tree = await render(NativeApp, {});
@@ -608,14 +731,71 @@ async function nativeInput(tree, label, value) { await act(async () => { const f
     assert.equal(tree.root.findAllByType(Action).find(node => node.props.title === 'Bạn đã xác nhận · Chờ đối phương').props.disabled, true);
     await dispose(tree);
   });
+  await test('notification pagination filters unread and ignores destinations outside MOTIONX', async () => {
+    const newItem = { id: 5, title: 'Thông báo mới nhất', message: 'Yêu cầu mới', type: 'SUPPORT', read: false,
+      createdAt: '2026-11-16T06:00:00Z', targetUrl: '//example.test/open' };
+    const oldItem = { ...newItem, id: 3, title: 'Thông báo cũ', targetUrl: '/support?ticket=1', read: true };
+    let markAll = false;
+    handle = async url => {
+      if (url === '/notifications/read-all') { markAll = true; return []; }
+      if (url === '/notifications/5/read') return { ...newItem, read: true };
+      if (url.includes('beforeId=5')) return { items: [oldItem], nextBeforeId: null, unreadCount: 1 };
+      if (markAll && url.includes('unread=true')) return { items: [], nextBeforeId: null, unreadCount: 0 };
+      return { items: [newItem], nextBeforeId: 5, unreadCount: 1 };
+    };
+    let opened;
+    const tree = await render(Notifications, { token: 'test', onOpen: value => { opened = value; } });
+    await action(tree, 'Xem thêm thông báo');
+    assert.ok(calls.some(call => call.url.includes('beforeId=5')));
+    assert.ok(tree.root.findAllByType('Text').some(node => text(node) === 'Thông báo cũ'));
+    await press(tree, 'Thông báo mới nhất');
+    assert.equal(opened, undefined);
+    await press(tree, 'Thông báo cũ');
+    assert.equal(opened, '/support?ticket=1');
+    await act(async () => {
+      tree.root.findAllByType(Choices).find(node => node.props.label === 'Lọc thông báo').props.onChange('unread');
+      await flush();
+    });
+    assert.ok(calls.some(call => call.url.includes('unread=true')));
+    await action(tree, 'Đánh dấu tất cả đã đọc');
+    assert.equal(calls.filter(call => call.url === '/notifications/read-all' && call.method === 'PATCH').length, 1);
+    assert.ok(tree.root.findAllByType('Text').some(node => text(node) === 'Không có thông báo chưa đọc.'));
+    await dispose(tree);
+  });
+
   await test('notifications mark read before opening an exchange request deep link', async () => {
     let opened;
-    handle = async (url, _, options) => url === '/notifications' ? [{ id: 1, title: 'Đề nghị mới', message: 'Bạn có đề nghị trao đổi', type: 'EXCHANGE', read: false, createdAt: '2026-11-16T06:00:00Z', targetUrl: '/exchanges?request=ex1' }] : {};
+    const notification = { id: 1, title: 'Đề nghị mới', message: 'Bạn có đề nghị trao đổi', type: 'EXCHANGE', read: false,
+      createdAt: '2026-11-16T06:00:00Z', targetUrl: '/exchanges?request=ex1' };
+    handle = async url => url.startsWith('/notifications/page?') ? { items: [notification], nextBeforeId: null, unreadCount: 1 }
+      : { ...notification, read: true };
     const tree = await render(Notifications, { token: 'test', onOpen: value => { opened = value; } });
     await act(async () => { tree.root.findAllByType('Pressable').find(node => text(node).includes('Đề nghị mới')).props.onPress(); await flush(); });
     assert.equal(opened, '/exchanges?request=ex1'); assert.ok(calls.some(call => call.url === '/notifications/1/read' && call.method === 'PATCH'));
     await dispose(tree);
   });
+  await test('support notification targets open the selected customer and staff ticket', async () => {
+    const base = { requesterName: 'Khách thử', requesterEmail: 'buyer@example.test', message: 'Nội dung yêu cầu', priority: 'NORMAL' };
+    const ordinary = { ...base, id: 1, ticketCode: 'MX-1', subject: 'Yêu cầu A', status: 'OPEN' };
+    const target = { ...base, id: 2, ticketCode: 'MX-2', subject: 'Yêu cầu B', status: 'WAITING_CUSTOMER', customerReply: 'Cần thêm thông tin' };
+    handle = async (url, _, options) => url.endsWith('/support-tickets/2') ? { ...target, priority: options.body.priority } : [ordinary, target];
+    const customer = await render(Support, { token: 'customer', profile: null, ticketId: '2' });
+    const titles = customer.root.findAllByType('Text').map(text);
+    assert.ok(titles.indexOf('Yêu cầu B') < titles.indexOf('Yêu cầu A'));
+    assert.ok(titles.includes('Yêu cầu đang xem'));
+    await dispose(customer);
+    const staff = await render(StaffSupport, { token: 'manager', scope: 'manager', ticketId: '2' });
+    await act(async () => {
+      staff.root.findAllByType(Choices).find(node => node.props.label === 'Mức ưu tiên').props.onChange('HIGH');
+      await flush();
+    });
+    await action(staff, 'Lưu xử lý');
+    const update = calls.find(call => call.url === '/manager/support-tickets/2');
+    assert.equal(update.body.priority, 'HIGH');
+    assert.equal(update.body.status, 'WAITING_CUSTOMER');
+    await dispose(staff);
+  });
+
   await test('support creates tickets and accepts additional information only when requested', async () => {
     handle = async (url, _, options) => url.endsWith('/mine') ? [] : { id: 1, ticketCode: 'SUP-1', subject: 'Tải ảnh', message: 'Mô tả lỗi tải ảnh', status: options.body?.requesterName ? 'WAITING_CUSTOMER' : 'IN_PROGRESS' };
     const tree = await render(Support, { token: 'test', profile: { username: 'QA', email: 'qa@example.invalid' } });
@@ -624,8 +804,242 @@ async function nativeInput(tree, label, value) { await act(async () => { const f
     assert.ok(calls.some(call => call.url === '/support/tickets/mine/1/reply' && call.body.message === 'Thông tin bổ sung đầy đủ'));
     await dispose(tree);
   });
+  await test('sale negotiation lets the recipient counter and the new proposer withdraw', async () => {
+    const original = { publicId: 'initial-proposal', listingTitle: 'Xe A', amount: 900, depositAmount: 90,
+      status: 'PENDING', buyerId: 1, sellerId: 2, proposedBy: 1 };
+    const revised = { ...original, publicId: 'revised-proposal', parentOfferPublicId: original.publicId,
+      proposedBy: 2, amount: 1000, depositAmount: 100 };
+    let rows = [original];
+    handle = async (url, _, options) => {
+      if (url.endsWith('/offers/mine')) return rows;
+      if (url.endsWith('/transactions/mine')) return [];
+      if (url.endsWith('/counter')) { rows = [{ ...original, status: 'COUNTERED' }, revised]; return revised; }
+      if (url.endsWith('/withdraw')) { rows = [{ ...original, status: 'COUNTERED' }, { ...revised, status: 'WITHDRAWN' }]; return rows[1]; }
+      return {};
+    };
+    const seller = await render(Deals, { token: 'seller', userId: 2, offerId: original.publicId, onExchanges() {} });
+    await action(seller, 'Đề nghị giá khác');
+    await input(seller, 'Giá đề nghị (₫)', '1000');
+    await input(seller, 'Tiền cọc (₫)', '100');
+    await input(seller, 'Lời nhắn', 'Giá mới phù hợp hơn');
+    await act(async () => {
+      seller.root.findAllByType('Switch').find(node => node.props.accessibilityLabel === 'Đồng ý chính sách hoàn tiền khi hai bên thống nhất hủy').props.onValueChange(true);
+      await flush();
+    });
+    await action(seller, 'Gửi đề nghị lại');
+    assert.deepEqual(calls.find(call => call.url === '/marketplace/offers/initial-proposal/counter').body,
+      { amount: 1000, depositAmount: 100, message: 'Giá mới phù hợp hơn', policyAccepted: true });
+    const buyer = await render(Deals, { token: 'buyer', userId: 1, offerId: revised.publicId, onExchanges() {} });
+    assert.ok(buyer.root.findAllByType(Action).some(node => node.props.title === 'Chấp nhận đề nghị mua'));
+    assert.ok(buyer.root.findAllByType(Action).some(node => node.props.title === 'Từ chối đề nghị'));
+    assert.equal(buyer.root.findAllByType(Action).some(node => node.props.title === 'Rút đề nghị'), false);
+    await dispose(buyer);
+    await action(seller, 'Rút đề nghị');
+    await act(async () => { lastAlert[2].find(button => button.text === 'Rút đề nghị').onPress(); await flush(); });
+    assert.ok(calls.some(call => call.url === '/marketplace/offers/revised-proposal/withdraw' && call.method === 'POST'));
+    await dispose(seller);
+  });
+
+  await test('accepting a sale offer sends consent only after the seller agrees', async () => {
+    handle = async url => url.endsWith('/offers/mine') ? [
+      { publicId: 'open-offer', listingTitle: 'Xe A', amount: 100, depositAmount: 10, status: 'PENDING', sellerId: 2 },
+    ] : [];
+    const seller = await render(Deals, { token: 'test', userId: 2, onExchanges() {} });
+    await action(seller, 'Chấp nhận đề nghị mua');
+    assert.equal(calls.some(call => call.url.endsWith('/open-offer/accept')), false);
+    await act(async () => { lastAlert[2].find(button => button.text === 'Chấp nhận').onPress(); await flush(); });
+    assert.deepEqual(calls.find(call => call.url.endsWith('/open-offer/accept')).body, { policyAccepted: true });
+    await dispose(seller);
+  });
+
+  await test('removing an unavailable favorite keeps the public catalog separate', async () => {
+    const oldToken = storedToken;
+    storedToken = 'favorite-token';
+    const hidden = { ...listing, publicId: 'hidden-favorite', title: 'Xe đã ẩn', status: 'HIDDEN' };
+    handle = async url => {
+      if (url === '/auth/profile') return { userId: 1, username: 'buyer', roles: [] };
+      if (url === '/marketplace/listings') return [{ ...listing, status: 'PUBLISHED' }];
+      if (url === '/marketplace/favorites') return [hidden];
+      if (url.endsWith('/hidden-favorite/favorite')) return { saved: false };
+      return [];
+    };
+    const view = await render(NativeApp, {});
+    try {
+      await press(view, 'Yêu thích');
+      assert.ok(view.root.findAllByType('Text').some(node => text(node) === 'Tin hiện không công khai'));
+      assert.equal(view.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Xem Xe đã ẩn'), false);
+      await press(view, 'Bỏ khỏi yêu thích');
+      assert.equal(calls.find(call => call.url.endsWith('/hidden-favorite/favorite')).method, 'DELETE');
+      assert.ok(view.root.findAllByType('Text').some(node => text(node) === 'Bạn chưa lưu tin xe nào.'));
+      await press(view, 'Trang chủ');
+      assert.ok(view.root.findAllByType('Text').some(node => text(node) === 'Xe A'));
+      assert.equal(view.root.findAllByType('Text').some(node => text(node) === 'Xe đã ẩn'), false);
+    } finally {
+      await dispose(view);
+      storedToken = oldToken;
+    }
+  });
+
+  await test('personal report history highlights the notification target and filters resolved reports', async () => {
+    const open = { id: 10, listingTitle: 'Xe A', listingPublicId: 'vehicle-a', listingStatus: 'PUBLISHED',
+      status: 'OPEN', reasonCode: 'WRONG_INFORMATION', details: 'Sai giá rao', evidenceUrl: 'https://example.test/a',
+      createdAt: '2026-11-16T06:00:00Z' };
+    const resolved = { ...open, id: 20, listingTitle: 'Xe B', listingPublicId: 'vehicle-b', listingStatus: 'SUSPENDED',
+      status: 'RESOLVED', resolution: 'HIDE', resolutionNote: 'Đã xác minh và ẩn tin', evidenceUrl: 'javascript:alert(1)' };
+    handle = async url => url === '/marketplace/reports/mine' ? [open, resolved] : {};
+    let listingOpened;
+    const tree = await render(MyReports, { token: 'customer', reportId: '20', openListing(id) { listingOpened = id; } });
+    const displayed = tree.root.findAllByType('Text').map(text);
+    assert.ok(displayed.indexOf('Xe B') < displayed.indexOf('Xe A'));
+    assert.ok(displayed.includes('Đã xác minh và ẩn tin'));
+    assert.equal(tree.root.findAllByType(Action).filter(node => node.props.title === 'Mở chứng cứ đã gửi').length, 1);
+    await action(tree, 'Xem tin đăng');
+    assert.equal(listingOpened, 'vehicle-a');
+    await act(async () => {
+      tree.root.findAllByType(Choices).find(node => node.props.label === 'Trạng thái báo cáo').props.onChange('RESOLVED');
+      await flush();
+    });
+    assert.equal(tree.root.findAllByType('Text').some(node => text(node) === 'Xe A'), false);
+    assert.equal(tree.root.findAllByType(Action).some(node => node.props.title === 'Xem tin đăng'), false);
+    await dispose(tree);
+  });
+
+  await test('seller profiles keep public browsing and authenticated follows and reviews separate', async () => {
+    const path = '/marketplace/sellers/2';
+    const publicProfile = { id: 2, name: 'Người bán thử', avatarUrl: null, listingLocation: 'HCM',
+      summary: { activeCount: 1, soldCount: 0, reviewCount: 0, averageRating: null, verified: true },
+      following: false, followerCount: 0, listings: [{ publicId: 'car-of-seller', title: 'Xe của người bán', price: 30000000, status: 'PUBLISHED', province: 'HCM' }],
+      reviews: [], reviewableTransactions: [] };
+    let login = false;
+    let opened = '';
+    let submitted = false;
+    handle = async (url, token, options) => {
+      if (url === path + '/follow') return { following: options.method === 'PUT', followerCount: options.method === 'PUT' ? 1 : 0 };
+      if (url === path + '/reviews') { submitted = true; return { created: true }; }
+      if (submitted) throw new Error('Temporary refresh failure');
+      return { ...publicProfile, reviewableTransactions: token ? [{ publicId: 'trade1', kind: 'SALE', listingTitle: 'Xe của người bán' }] : [] };
+    };
+    const guest = await render(SellerProfile, { sellerId: '2', onSignIn() { login = true; }, openListing(id) { opened = id; } });
+    await press(guest, 'Xem Xe của người bán');
+    assert.equal(opened, 'car-of-seller');
+    await action(guest, 'Theo dõi người bán');
+    assert.equal(login, true);
+    assert.equal(calls.some(call => call.url.endsWith('/follow')), false);
+    await dispose(guest);
+    const buyer = await render(SellerProfile, { sellerId: '2', token: 'buyer', viewerId: 1, onSignIn() {}, openListing() {} });
+    await action(buyer, 'Theo dõi người bán');
+    await action(buyer, 'Bỏ theo dõi');
+    assert.deepEqual(calls.filter(call => call.url === path + '/follow').map(call => call.method), ['PUT', 'DELETE']);
+    await act(async () => {
+      buyer.root.findAllByType(Choices).find(node => node.props.label === 'Giao dịch đã hoàn tất').props.onChange('SALE:trade1');
+      await flush();
+    });
+    await input(buyer, 'Nhận xét (ít nhất 10 ký tự)', ' Xe đúng như mô tả ');
+    await action(buyer, 'Gửi đánh giá');
+    assert.deepEqual(calls.find(call => call.url === path + '/reviews').body,
+      { transactionPublicId: 'trade1', kind: 'SALE', rating: 5, tag: undefined, comment: 'Xe đúng như mô tả' });
+    assert.equal(buyer.root.findAllByType(Action).some(node => node.props.title === 'Gửi đánh giá'), false);
+    await dispose(buyer);
+  });
+
+  await test('staff can inspect a disputed sale before making an audited cancellation decision', async () => {
+    const id = 'staff-tx';
+    const prefix = '/manager/marketplace/transactions';
+    const row = { publicId: id, listingTitle: 'Xe có tranh chấp', status: 'DISPUTED', buyerId: 1, sellerId: 2 };
+    handle = async url => {
+      if (url === prefix) return [row];
+      if (url === '/marketplace/transactions/' + id) return { ...row, refunds: [], evidence: [], disputes: [
+        { publicId: 'dispute1', status: 'OPEN', description: 'Lỗi khi bàn giao' },
+      ], history: [] };
+      return {};
+    };
+    const participant = await render(StaffOperations, { token: 'staff-token', view: 'transactions', staffId: 1, onNavigate() {}, onListing() {} });
+    assert.equal(participant.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Hủy và xử lý hoàn tiền Xe có tranh chấp'), false);
+    await dispose(participant);
+    const staff = await render(StaffOperations, { token: 'staff-token', view: 'transactions', staffId: 9, onNavigate() {}, onListing() {} });
+    await action(staff, 'Xem chi tiết');
+    assert.ok(staff.root.findAllByType('Text').some(node => text(node) === 'Lỗi khi bàn giao'));
+    await press(staff, 'Hủy và xử lý hoàn tiền Xe có tranh chấp');
+    await input(staff, 'Ghi chú xử lý', 'Đã xem hồ sơ bàn giao');
+    await action(staff, 'Xác nhận');
+    assert.deepEqual(calls.find(call => call.url === prefix + '/' + id + '/resolve-dispute').body,
+      { action: 'CANCEL', reason: undefined, note: 'Đã xem hồ sơ bàn giao' });
+    await dispose(staff);
+  });
+
+  await test('participant cancellation opens the refund flow only for the correct recipient', async () => {
+    const base = '/marketplace/transactions/test-trade';
+    const trade = { publicId: 'test-trade', transactionNumber: 'TX-42', listingTitle: 'Xe A',
+      buyerId: 1, sellerId: 2, payerId: 1, payeeId: 2, status: 'DEPOSIT_PAID',
+      cancellationRequestedBy: null, cancellationReason: null, disputes: [], refunds: [], history: [] };
+    handle = async url => {
+      if (url.endsWith('/cancellation/request')) {
+        trade.status = 'CANCELLATION_REQUESTED';
+        trade.cancellationRequestedBy = 1;
+        trade.cancellationReason = 'Không còn nhu cầu';
+        trade.history = [{ id: 22, type: 'CANCELLATION_REQUESTED', fromStatus: 'DEPOSIT_PAID',
+          toStatus: trade.status, actor: 'buyer', note: trade.cancellationReason, createdAt: '2026-12-01T11:00:00Z' }];
+      }
+      if (url.endsWith('/cancellation/approve')) {
+        trade.status = 'REFUND_PENDING';
+        trade.refunds = [{ publicId: 'refund-1', paymentReference: 'PAY42', amount: 100, status: 'APPROVED' }];
+      }
+      if (url.endsWith('/refunds/refund-1/sent')) {
+        trade.refunds[0].status = 'PROCESSING';
+      }
+      return structuredClone(trade);
+    };
+    const buyer = await render(TradeDetail, { id: 'test-trade', token: 'buyer', viewerId: 1 });
+    await action(buyer, 'Yêu cầu hủy');
+    await input(buyer, 'Lý do đề nghị hủy', ' Không còn nhu cầu ');
+    await action(buyer, 'Gửi yêu cầu hủy');
+    assert.deepEqual(calls.find(call => call.url === base + '/cancellation/request').body, { note: 'Không còn nhu cầu' });
+    assert.ok(buyer.root.findAllByType('Text').some(node => text(node) === 'Gửi yêu cầu hủy giao dịch'));
+    assert.equal(buyer.root.findAllByType(Action).some(node => node.props.title === 'Đồng ý hủy'), false);
+    await dispose(buyer);
+
+    const seller = await render(TradeDetail, { id: 'test-trade', token: 'seller', viewerId: 2 });
+    await action(seller, 'Đồng ý hủy');
+    assert.equal(calls.some(call => call.url === base + '/cancellation/approve'), false);
+    await act(async () => { lastAlert[2].find(button => button.text === 'Xác nhận').onPress(); await flush(); });
+    await input(seller, 'Mã chuyển hoàn', 'REF-42');
+    await action(seller, 'Báo đã gửi tiền hoàn');
+    assert.deepEqual(calls.find(call => call.url === base + '/refunds/refund-1/sent').body, { reference: 'REF-42' });
+    assert.equal(seller.root.findAllByType(Action).some(node => node.props.title === 'Xác nhận đã nhận tiền hoàn'), false);
+    await dispose(seller);
+  });
+
+  await test('manual payment waits for the payer report before the recipient confirms', async () => {
+    const tx = { publicId: 'payment-tx', listingTitle: 'Xe trả góp', buyerId: 1, sellerId: 2,
+      payerId: 1, payeeId: 2, agreedPrice: 100, depositAmount: 10,
+      status: 'DEPOSIT_PENDING', paymentPublicId: 'pay1', paymentProvider: 'BANK_TRANSFER',
+      paymentStage: 'DEPOSIT', paymentStatus: 'PENDING' };
+    handle = async url => {
+      if (url.endsWith('/offers/mine')) return [];
+      if (url.endsWith('/transactions/mine')) return [{ ...tx }];
+      if (url.endsWith('/sent')) tx.paymentStatus = 'PROCESSING';
+      return {};
+    };
+    const seller = await render(Deals, { token: 'test', userId: 2, onExchanges() {} });
+    assert.equal(seller.root.findAllByType(Action).some(node => node.props.title === 'Xác nhận đã nhận chuyển khoản'), false);
+    await dispose(seller);
+    const buyer = await render(Deals, { token: 'test', userId: 1, onExchanges() {} });
+    await input(buyer, 'Mã giao dịch chuyển khoản', '  BANK-42  ');
+    await action(buyer, 'Báo đã chuyển khoản');
+    assert.deepEqual(calls.find(call => call.url === '/marketplace/payments/pay1/sent').body, { reference: 'BANK-42' });
+    await dispose(buyer);
+    const recipient = await render(Deals, { token: 'test', userId: 2, onExchanges() {} });
+    await action(recipient, 'Xác nhận đã nhận chuyển khoản');
+    assert.equal(calls.some(call => call.url === '/marketplace/payments/pay1/confirm'), false);
+    await act(async () => { lastAlert[2].find(button => button.text === 'Đã nhận tiền').onPress(); await flush(); });
+    assert.ok(calls.some(call => call.url === '/marketplace/payments/pay1/confirm'));
+    await dispose(recipient);
+  });
+
   await test('handover waits for explicit user confirmation before completing a transaction', async () => {
-    const tx = { publicId: 'tx1', transactionNumber: 'TX1', listingTitle: 'Xe A', listingPublicId: 'vehicle-a', listingImageUrl: '/uploads/vehicle-a.jpg', buyerId: 1, sellerId: 2, agreedPrice: 100, depositAmount: 10, status: 'FULLY_PAID' };
+    const tx = { publicId: 'tx1', transactionNumber: 'TX1', listingTitle: 'Xe A', listingPublicId: 'vehicle-a', listingImageUrl: '/uploads/vehicle-a.jpg', buyerId: 1, sellerId: 2, agreedPrice: 100, depositAmount: 10, status: 'FULLY_PAID', handoverRevision: 4, handoverAt: '2030-01-10T10:00:00Z',
+      handoverLocation: 'Showroom', buyerAgreedAt: '2030-01-09T08:00:00Z',
+      sellerAgreedAt: '2030-01-09T09:00:00Z', handoverEvidenceCount: 1 };
     handle = async (url, _, options) => url.endsWith('/offers/mine') ? [{ publicId: 'offer1', listingTitle: 'Xe A', amount: 100, depositAmount: 10, status: 'ACCEPTED', sellerId: 2 }] : url.endsWith('/transactions/mine') ? [tx] : {};
     let opened;
     const tree = await render(Deals, { token: 'test', userId: 1, onExchanges() {}, onDetail(id) { opened = id; } });
@@ -639,8 +1053,8 @@ async function nativeInput(tree, label, value) { await act(async () => { const f
     assert.equal(tree.root.findAllByType('Text').some(node => ['ACCEPTED', 'FULLY_PAID'].includes(text(node))), false);
     await action(tree, 'Xác nhận đã nhận xe');
     assert.equal(calls.some(call => call.url.endsWith('/handover/confirm')), false);
-    await act(async () => { lastAlert[2].find(button => button.text === 'Đã nhận xe').onPress(); await flush(); });
-    assert.ok(calls.some(call => call.url === '/marketplace/transactions/tx1/handover/confirm'));
+    await act(async () => { lastAlert[2].find(button => button.text === 'Xác nhận bàn giao').onPress(); await flush(); });
+    assert.deepEqual(calls.find(call => call.url === '/marketplace/transactions/tx1/handover/confirm').body, { revision: 4 });
     await dispose(tree);
   });
 })().catch(error => { console.error(error); process.exitCode = 1; });

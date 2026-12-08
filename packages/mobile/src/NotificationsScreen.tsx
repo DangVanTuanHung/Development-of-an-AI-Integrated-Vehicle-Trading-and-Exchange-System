@@ -1,33 +1,83 @@
-import { navigationRefresher } from "../../shared-code/src/utils/navigationCounts";
-import { subscribeNavigation } from "./navigationEvents";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Pressable, Text, View } from "react-native";
+import { createNotificationHistory } from "../../shared-code/src/utils/notificationHistory";
+import type { NotificationPage, UserNotification } from "../../shared-code/src/types/notification";
+import { internalNotificationTarget } from "../../shared-code/src/utils/notificationTargets";
+import { subscribeNavigation } from "./navigationEvents";
 import { request } from "./api";
-import { Action, ErrorNotice, Loading, Screen, errorMessage, ui } from "./ui";
+import { Action, Choices, ErrorNotice, Loading, Screen, errorMessage, ui } from "./ui";
 import Icon from "./Icon";
-type Notification = { id: number; title: string; message: string; type: string; read: boolean; createdAt: string; targetUrl?: string };
+
 export default function NotificationsScreen({ token, onOpen }: { token: string; onOpen: (path: string, title: string) => void }) {
-  const [items, setItems] = useState<Notification[]>([]); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [retry, setRetry] = useState(0);
+  const loadPage = useCallback((unread: boolean, beforeId?: number, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ unread: String(unread), limit: "20" });
+    if (beforeId != null) query.set("beforeId", String(beforeId));
+    return request<NotificationPage>("/notifications/page?" + query, token, { signal });
+  }, [token]);
+  const history = useMemo(() => createNotificationHistory(loadPage), [loadPage]);
+  const inbox = { ...useSyncExternalStore(history.subscribe, history.snapshot), ...history };
+  useEffect(() => { void history.refresh(); return history.cancel; }, [history]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const opening = useRef(new Set<number>());
+  const { refreshLatest } = inbox;
   useEffect(() => {
-    let active = true;
-    setItems([]);
-    setLoading(true);
-    const sync = navigationRefresher(async () => {
-      try { return await request<Notification[]>("/notifications", token); }
-      catch (cause) { if (active) setError(errorMessage(cause)); throw cause; }
-    }, value => { setItems(value); setError(""); });
     const refresh = () => {
-      if (!AppState.currentState || AppState.currentState === "active") void sync.refresh(true).finally(() => { if (active) setLoading(false); });
+      if (!AppState.currentState || AppState.currentState === "active") refreshLatest();
     };
-    refresh();
-    const timer = setInterval(() => {
-      if (!AppState.currentState || AppState.currentState === "active") void sync.refresh().finally(() => { if (active) setLoading(false); });
-    }, 3000);
+    const timer = setInterval(refresh, 30000);
     const unsubscribe = subscribeNavigation(refresh);
     const resume = AppState.addEventListener("change", state => { if (state === "active") refresh(); });
-    return () => { active = false; sync.dispose(); clearInterval(timer); unsubscribe(); resume.remove(); };
-  }, [token, retry]);
-  const open = async (item: Notification) => { if (!item.read) { try { await request("/notifications/" + item.id + "/read", token, { method: "PATCH" }); setItems(current => current.map(value => value.id === item.id ? { ...value, read: true } : value)); } catch { /* The target remains available when marking read is temporarily unavailable. */ } } if (item.targetUrl?.startsWith("/")) onOpen(item.targetUrl, item.title); };
-  const allRead = async () => { setBusy(true); setError(""); try { await request("/notifications/read-all", token, { method: "PATCH" }); setItems(current => current.map(item => ({ ...item, read: true }))); } catch (cause) { setError(errorMessage(cause)); } finally { setBusy(false); } };
-  return <Screen title="Thông báo" subtitle="Yêu cầu mới, phản hồi và tiến độ giao dịch của bạn."><Action title="Làm mới thông báo" secondary onPress={() => setRetry(value => value + 1)} /><Action title="Đánh dấu tất cả đã đọc" secondary disabled={busy || !items.some(item => !item.read)} onPress={() => void allRead()} /><ErrorNotice text={error} />{loading ? <Loading /> : null}{items.map(item => <Pressable key={item.id} style={[ui.card, !item.read && { backgroundColor: "#f2e9ff", borderColor: "#c4a4e5" }]} onPress={() => void open(item)}><View style={ui.wrap}><Icon name={item.type === "EXCHANGE" ? "swap-horizontal-outline" : item.type === "APPOINTMENT" ? "calendar-outline" : "notifications-outline"} /><Text style={[ui.heading, { flex: 1, marginVertical: 0 }]}>{item.title}</Text>{!item.read ? <Text style={{ color: "#7c3aed", fontSize: 11, fontWeight: "800" }}>Mới</Text> : null}</View><Text style={ui.text}>{item.message}</Text><Text style={ui.muted}>{new Date(item.createdAt).toLocaleString("vi-VN")}</Text></Pressable>)}{!items.length && !loading ? <Text style={ui.muted}>Bạn chưa có thông báo mới.</Text> : null}</Screen>;
+    return () => { clearInterval(timer); unsubscribe(); resume.remove(); };
+  }, [refreshLatest]);
+
+  const open = async (item: UserNotification) => {
+    if (opening.current.has(item.id)) return;
+    opening.current.add(item.id);
+    try {
+      if (!item.read) {
+        try {
+          const updated = await request<UserNotification>("/notifications/" + item.id + "/read", token, { method: "PATCH" });
+          inbox.markRead(updated);
+        } catch { setError("Chưa cập nhật được trạng thái đã đọc."); }
+      }
+      const target = internalNotificationTarget(item.targetUrl);
+      if (target) onOpen(target, item.title);
+    } finally {
+      opening.current.delete(item.id);
+    }
+  };
+
+  const allRead = async () => {
+    setBusy(true); setError("");
+    try {
+      await request("/notifications/read-all", token, { method: "PATCH" });
+      inbox.refresh();
+    } catch (cause) { setError(errorMessage(cause)); }
+    finally { setBusy(false); }
+  };
+
+  return <Screen title="Thông báo">
+    <Text style={ui.muted}>{inbox.unreadCount} thông báo chưa đọc</Text>
+    <Choices label="Lọc thông báo" value={inbox.unreadOnly ? "unread" : "all"}
+      options={[{ value: "all", label: "Tất cả" }, { value: "unread", label: "Chưa đọc" }]}
+      onChange={value => inbox.chooseUnread(value === "unread")} />
+    <Action title="Làm mới thông báo" secondary disabled={inbox.loading} onPress={() => { setError(""); inbox.refresh(); }} />
+    <Action title="Đánh dấu tất cả đã đọc" secondary disabled={busy || !inbox.unreadCount} onPress={() => void allRead()} />
+    <ErrorNotice text={error || inbox.error} />
+    {inbox.loading && <Loading />}
+    {inbox.items.map(item => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.title}
+      style={[ui.card, !item.read && { backgroundColor: "#f2e9ff", borderColor: "#c4a4e5" }]} onPress={() => void open(item)}>
+      <View style={ui.wrap}>
+        <Icon name={item.type === "EXCHANGE" ? "swap-horizontal-outline" : item.type === "APPOINTMENT" ? "calendar-outline" : "notifications-outline"} />
+        <Text style={[ui.heading, { flex: 1, marginVertical: 0 }]}>{item.title}</Text>
+        {!item.read && <Text style={ui.label}>Mới</Text>}
+      </View>
+      <Text style={ui.text}>{item.message}</Text>
+      <Text style={ui.muted}>{new Date(item.createdAt).toLocaleString("vi-VN")}</Text>
+    </Pressable>)}
+    {inbox.nextBeforeId != null && !inbox.loading &&
+      <Action title={inbox.loadingMore ? "Đang tải..." : "Xem thêm thông báo"} secondary disabled={inbox.loadingMore} onPress={() => void inbox.loadMore()} />}
+    {!inbox.items.length && !inbox.loading && !inbox.error && <Text style={ui.muted}>{inbox.unreadOnly ? "Không có thông báo chưa đọc." : "Bạn chưa có thông báo."}</Text>}
+  </Screen>;
 }

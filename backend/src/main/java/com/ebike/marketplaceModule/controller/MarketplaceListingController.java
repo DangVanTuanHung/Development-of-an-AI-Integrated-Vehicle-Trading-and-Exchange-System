@@ -2,14 +2,19 @@ package com.ebike.marketplaceModule.controller;
 
 import com.ebike.marketplaceModule.dto.CreateListingRequest;
 import com.ebike.marketplaceModule.dto.ListingResponse;
+import com.ebike.marketplaceModule.dto.SellerSummaryResponse;
 import com.ebike.marketplaceModule.service.MarketplaceListingService;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -30,6 +35,12 @@ public class MarketplaceListingController {
     @GetMapping("/brands") public List<Map<String, Object>> brands() { return service.brands(); }
     @GetMapping("/models") public List<Map<String, Object>> models(@RequestParam Long brandId, @RequestParam Long categoryId) { return service.models(brandId, categoryId); }
     @GetMapping("/listings") public List<ListingResponse> listings() { return service.publicListings(); }
+    @GetMapping("/listings/{publicId}/seller-summary")
+    public SellerSummaryResponse sellerSummary(@PathVariable UUID publicId, Authentication auth) {
+        ListingResponse listing = service.visibleDetail(publicId, auth);
+        return service.summaryForSeller(listing.sellerId(), listing.sellerVerified());
+    }
+
     @GetMapping("/listings/{publicId}") public ListingResponse detail(@PathVariable UUID publicId, Authentication auth) { return service.visibleDetail(publicId, auth); }
     @GetMapping("/seller/listings") public List<ListingResponse> own(Authentication auth) { return service.ownListings(auth.getName()); }
     @GetMapping("/sellers/{sellerId}/listings") public List<ListingResponse> sellerListings(@PathVariable Long sellerId) { return service.sellerListings(sellerId); }
@@ -60,9 +71,24 @@ public class MarketplaceListingController {
         return service.toggleFavorite(auth.getName(), publicId);
     }
 
+    @PutMapping("/listings/{publicId}/favorite")
+    public Map<String, Object> saveFavorite(Authentication auth, @PathVariable UUID publicId) {
+        return service.setFavorite(auth.getName(), publicId, true);
+    }
+
+    @DeleteMapping("/listings/{publicId}/favorite")
+    public Map<String, Object> removeFavorite(Authentication auth, @PathVariable UUID publicId) {
+        return service.setFavorite(auth.getName(), publicId, false);
+    }
+
     @GetMapping("/listings/{publicId}/favorite")
     public Map<String, Object> favoriteStatus(Authentication auth, @PathVariable UUID publicId) {
         return service.favoriteStatus(auth.getName(), publicId);
+    }
+
+    @GetMapping("/navigation-counts")
+    public ResponseEntity<Map<String, Object>> navigationCounts(Authentication auth) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.navigationCounts(auth.getName()));
     }
 
     @GetMapping("/favorites")

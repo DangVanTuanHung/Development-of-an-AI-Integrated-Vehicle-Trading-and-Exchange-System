@@ -4,15 +4,13 @@ import com.ebike.authModule.entity.User;
 import com.ebike.authModule.repository.UserRepository;
 import com.ebike.marketplaceModule.dto.CreateListingRequest;
 import com.ebike.marketplaceModule.dto.ListingResponse;
+import com.ebike.marketplaceModule.dto.SellerSummaryResponse;
 import com.ebike.marketplaceModule.entity.VehicleListing;
 import com.ebike.marketplaceModule.repository.VehicleListingRepository;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.Map;
@@ -31,20 +29,50 @@ public class MarketplaceListingService {
     private final VehicleListingRepository listingRepository;
     private final UserRepository userRepository;
     private final JdbcTemplate jdbcTemplate;
-    private final Path storageRoot;
+    private final MarketplaceMediaStorage storage;
     private final long maxImageBytes;
 
     public MarketplaceListingService(VehicleListingRepository listingRepository, UserRepository userRepository, JdbcTemplate jdbcTemplate,
-                                     @Value("${app.marketplace.storage.root}") String storageRoot,
+                                     MarketplaceMediaStorage storage,
                                      @Value("${app.marketplace.storage.max-image-bytes}") long maxImageBytes) {
         this.listingRepository = listingRepository;
         this.userRepository = userRepository;
         this.jdbcTemplate = jdbcTemplate;
-        this.storageRoot = Path.of(storageRoot).toAbsolutePath().normalize();
+        this.storage = storage;
         this.maxImageBytes = maxImageBytes;
     }
 
     @Transactional(readOnly = true)
+    public Map<String, Object> navigationCounts(String username) {
+        return jdbcTemplate.queryForMap("""
+            with viewer as (select id from ebike_auth.users where username=?),
+            unread as (
+                select count(*) as total,
+                       count(*) filter (where n.type='APPOINTMENT' or n.target_url like '/viewings%') as viewings,
+                       count(*) filter (where n.type='EXCHANGE' or n.target_url like '/exchanges%') as exchanges
+                from ebike_user.notifications n join viewer v on n.user_id=v.id
+                where n.read_at is null
+            )
+            select
+                (select count(*) from marketplace.conversation_members mine
+                 join viewer v on mine.user_id=v.id
+                 join marketplace.conversation_members other_member on other_member.conversation_id=mine.conversation_id
+                    and other_member.user_id<>v.id
+                 join marketplace.messages m on m.conversation_id=mine.conversation_id
+                 where m.deleted_at is null and m.sender_id<>v.id
+                   and m.created_at>coalesce(mine.last_read_at, timestamp with time zone 'epoch')) as "/messages",
+                (select count(*) from marketplace.listing_favorites f join viewer v on f.user_id=v.id) as "/favorites",
+                (select count(*) from marketplace.vehicle_listings l join viewer v on l.seller_id=v.id
+                 where l.status in ('DRAFT','PENDING_REVIEW','REJECTED','SUSPENDED')) as "/my-listings",
+                (select count(*) from marketplace.offers o join viewer v on o.seller_id=v.id
+                 where o.status in ('PENDING','COUNTERED') and (o.expires_at is null or o.expires_at>now()))
+                + (select count(*) from marketplace.transactions t join viewer v on v.id in (t.buyer_id,t.seller_id)
+                   where t.status not in ('COMPLETED','CANCELLED','REFUNDED')) as "/deals",
+                unread.total as "/notifications", unread.viewings as "/viewings", unread.exchanges as "/exchanges"
+            from unread
+            """, username);
+    }
+
     public List<ListingResponse> publicListings() {
         return listingRepository.findByStatusOrderByPublishedAtDesc("PUBLISHED").stream().map(this::toResponse).toList();
     }
@@ -136,23 +164,38 @@ public class MarketplaceListingService {
 
     @Transactional
     public Map<String, Object> toggleFavorite(String username, UUID publicId) {
-        jdbcTemplate.queryForList("select id from marketplace.vehicle_listings where public_id=? for update",publicId);
-        VehicleListing listing = listingRepository.findByPublicId(publicId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found"));
+        return changeFavorite(username, publicId, null);
+    }
+
+    @Transactional
+    public Map<String, Object> setFavorite(String username, UUID publicId, boolean saved) {
+        return changeFavorite(username, publicId, saved);
+    }
+
+    private Map<String, Object> changeFavorite(String username, UUID publicId, Boolean requested) {
         User user = userRepository.findByUsername(username)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
-        Integer count = jdbcTemplate.queryForObject("select count(*) from marketplace.listing_favorites where user_id=? and listing_id=?", Integer.class, user.getId(), listing.getId());
-        boolean saved;
-        if (count != null && count > 0) {
-            jdbcTemplate.update("delete from marketplace.listing_favorites where user_id=? and listing_id=?", user.getId(), listing.getId());
-            jdbcTemplate.update("update marketplace.vehicle_listings set favorite_count=greatest(favorite_count-1, 0) where id=?", listing.getId());
-            saved = false;
-        } else {
-            jdbcTemplate.update("insert into marketplace.listing_favorites(user_id, listing_id) values (?, ?)", user.getId(), listing.getId());
-            jdbcTemplate.update("update marketplace.vehicle_listings set favorite_count=favorite_count+1 where id=?", listing.getId());
-            saved = true;
+        Map<String, Object> listing = jdbcTemplate.queryForList(
+            "select id, status from marketplace.vehicle_listings where public_id=? for update", publicId)
+            .stream().findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found"));
+        long listingId = ((Number) listing.get("id")).longValue();
+        boolean saved = Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+            "select exists(select 1 from marketplace.listing_favorites where user_id=? and listing_id=?)",
+            Boolean.class, user.getId(), listingId));
+        boolean desired = requested == null ? !saved : requested;
+        if (desired == saved) return Map.of("saved", saved);
+        if (desired && !java.util.Set.of("PUBLISHED", "RESERVED", "SOLD", "EXCHANGED").contains(listing.get("status"))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tin công khai");
         }
-        return Map.of("saved", saved);
+        if (desired) {
+            jdbcTemplate.update("insert into marketplace.listing_favorites(user_id, listing_id) values (?, ?)", user.getId(), listingId);
+        } else {
+            jdbcTemplate.update("delete from marketplace.listing_favorites where user_id=? and listing_id=?", user.getId(), listingId);
+        }
+        jdbcTemplate.update("update marketplace.vehicle_listings set favorite_count=greatest(favorite_count + ?, 0) where id=?",
+            desired ? 1 : -1, listingId);
+        return Map.of("saved", desired);
     }
 
     @Transactional(readOnly = true)
@@ -170,14 +213,16 @@ public class MarketplaceListingService {
         User user = userRepository.findByUsername(username)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
         List<Long> ids = jdbcTemplate.queryForList("select listing_id from marketplace.listing_favorites where user_id=? order by created_at desc", Long.class, user.getId());
-        return ids.stream().map(listingRepository::findById).flatMap(java.util.Optional::stream).map(this::toResponse).toList();
+        return ids.stream().map(listingRepository::findById).flatMap(java.util.Optional::stream)
+            .map(this::toResponse).map(ListingResponse::withoutContactDetails).toList();
     }
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> myReports(String username) {
         return jdbcTemplate.queryForList("""
             select r.id, l.public_id as "listingPublicId", l.title as "listingTitle", l.status as "listingStatus",
-                r.reason, r.status, r.resolution, r.resolution_note as "resolutionNote",
+                r.reason, r.reason as details, r.reason_code as "reasonCode", r.evidence_url as "evidenceUrl",
+                r.status, r.resolution, r.resolution_note as "resolutionNote",
                 r.created_at as "createdAt", r.resolved_at as "resolvedAt"
             from marketplace.listing_reports r
             join marketplace.vehicle_listings l on l.id = r.listing_id
@@ -193,12 +238,52 @@ public class MarketplaceListingService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found"));
         User reporter = userRepository.findByUsername(username)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
-        String reason = normalizeOptional(body.get("reason"));
+        if (!java.util.Set.of("PUBLISHED", "RESERVED", "SOLD", "EXCHANGED").contains(listing.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tin công khai");
+        }
+        String reasonCode = normalizeOptional(body.get("reasonCode"));
+        boolean structured = reasonCode != null || body.containsKey("details");
+        if (reasonCode == null && !structured) reasonCode = "OTHER";
+        if (reasonCode == null || !java.util.Set.of("WRONG_INFORMATION", "FAKE_LISTING", "DUPLICATE_LISTING",
+                "INAPPROPRIATE_CONTENT", "SUSPECTED_FRAUD", "OTHER").contains(reasonCode)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Loại báo cáo không hợp lệ");
+        }
+        String reason = normalizeOptional(body.get(structured ? "details" : "reason"));
+        if (structured && (reason == null || reason.length() < 10)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mô tả cần ít nhất 10 ký tự");
+        }
+        String evidenceUrl = normalizeOptional(body.get("evidenceUrl"));
+        if (evidenceUrl != null) {
+            try {
+                java.net.URI uri = java.net.URI.create(evidenceUrl);
+                if (evidenceUrl.length() > 1000 || uri.getHost() == null || uri.getUserInfo() != null
+                    || !("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))) {
+                    throw new IllegalArgumentException();
+                }
+            } catch (IllegalArgumentException invalid) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Liên kết bằng chứng không hợp lệ");
+            }
+        }
         if (reason == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Report reason is required");
         if (reason.length() > 2000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Lý do tối đa 2000 ký tự");
         if (listing.getSeller().getId().equals(reporter.getId())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không báo cáo tin của chính mình");
-        jdbcTemplate.update("insert into marketplace.listing_reports(listing_id, reporter_id, reason) values (?, ?, ?) on conflict (listing_id, reporter_id) where status='OPEN' do nothing", listing.getId(), reporter.getId(), reason);
-        return Map.of("reported", true);
+        List<Long> inserted = jdbcTemplate.queryForList("""
+            insert into marketplace.listing_reports(listing_id, reporter_id, reason, reason_code, evidence_url)
+            values (?, ?, ?, ?, ?)
+            on conflict (listing_id, reporter_id) where status='OPEN' do nothing
+            returning id
+            """, Long.class, listing.getId(), reporter.getId(), reason, reasonCode, evidenceUrl);
+        if (!inserted.isEmpty()) {
+            return Map.of("reported", true, "duplicate", false, "reportId", inserted.get(0));
+        }
+        List<Long> existing = jdbcTemplate.queryForList("""
+            select id from marketplace.listing_reports
+            where listing_id=? and reporter_id=?
+            order by (status='OPEN') desc, id desc
+            limit 1
+            """, Long.class, listing.getId(), reporter.getId());
+        return existing.isEmpty() ? Map.of("reported", true, "duplicate", true)
+            : Map.of("reported", true, "duplicate", true, "reportId", existing.get(0));
     }
 
     @Transactional
@@ -227,17 +312,13 @@ public class MarketplaceListingService {
             byte[] bytes = file.getBytes();
             String checksum = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
             String objectKey = publicId + "-" + UUID.randomUUID() + extension;
-            Files.createDirectories(storageRoot);
-            Path target = storageRoot.resolve(objectKey).normalize();
-            if (!target.startsWith(storageRoot)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid image path");
-            Files.write(target, bytes, StandardOpenOption.CREATE_NEW);
             Boolean hasPrimary = jdbcTemplate.queryForObject("select exists(select 1 from marketplace.vehicle_images where listing_id=? and primary_image)", Boolean.class, listing.getId());
-            String publicUrl = "/api/v1/media/marketplace/" + objectKey;
+            String publicUrl = storage.save(objectKey, bytes, mime);
             Long imageId = jdbcTemplate.queryForObject("""
                 insert into marketplace.vehicle_images(listing_id, object_key, public_url, storage_provider, bucket, mime_type, file_size, checksum_sha256, sort_order, primary_image, moderation_status)
-                values (?, ?, ?, 'LOCAL', 'local-marketplace', ?, ?, ?,
+                values (?, ?, ?, ?, ?, ?, ?, ?,
                         (select count(*) from marketplace.vehicle_images where listing_id=?), ?, 'APPROVED') returning id
-                """, Long.class, listing.getId(), objectKey, publicUrl, mime, bytes.length, checksum, listing.getId(), !Boolean.TRUE.equals(hasPrimary));
+                """, Long.class, listing.getId(), objectKey, publicUrl, storage.provider(), storage.bucket(), mime, bytes.length, checksum, listing.getId(), !Boolean.TRUE.equals(hasPrimary));
             return Map.of("id", imageId, "url", publicUrl, "mimeType", mime, "size", bytes.length);
         } catch (ResponseStatusException ex) {
             throw ex;
@@ -267,6 +348,57 @@ public class MarketplaceListingService {
         }
         listing.setStatus("PENDING_REVIEW");
         return toResponse(listingRepository.save(listing));
+    }
+
+    @Transactional(readOnly = true)
+    public SellerSummaryResponse summaryForSeller(long sellerId, boolean verified) {
+        Map<String, Object> counts = jdbcTemplate.queryForMap("""
+            select count(*) filter (where status in ('SOLD','EXCHANGED')) as sold_count,
+                   count(*) filter (where status in ('PUBLISHED','RESERVED')) as active_count
+            from marketplace.vehicle_listings where seller_id = ?
+            """, sellerId);
+        Map<String, Object> replies = jdbcTemplate.queryForMap("""
+            with buyer_threads as (
+                select c.id as conversation_id,
+                       (select min(m.id) from marketplace.messages m
+                        where m.conversation_id = c.id and m.sender_id <> ?
+                          and m.message_type <> 'SYSTEM' and m.deleted_at is null) as first_buyer_message_id
+                from marketplace.conversations c
+                join marketplace.vehicle_listings l on l.id = c.listing_id
+                where l.seller_id = ? and c.conversation_type = 'LISTING'
+            )
+            select count(*) filter (where first_buyer_message_id is not null) as contacted_count,
+                   count(*) filter (where first_buyer_message_id is not null and exists (
+                       select 1 from marketplace.messages m
+                       where m.conversation_id = buyer_threads.conversation_id
+                         and m.sender_id = ? and m.id > buyer_threads.first_buyer_message_id
+                         and m.deleted_at is null
+                   )) as replied_count
+            from buyer_threads
+            """, sellerId, sellerId, sellerId);
+        long contacted = ((Number) replies.get("contacted_count")).longValue();
+        long replied = ((Number) replies.get("replied_count")).longValue();
+        java.sql.Timestamp lastReply = jdbcTemplate.queryForObject("""
+            select max(m.created_at) from marketplace.messages m
+            join marketplace.conversations c on c.id = m.conversation_id
+            join marketplace.vehicle_listings l on l.id = c.listing_id
+            where l.seller_id = ? and c.conversation_type = 'LISTING'
+              and m.sender_id = ? and m.deleted_at is null and m.message_type <> 'SYSTEM'
+            """, java.sql.Timestamp.class, sellerId, sellerId);
+        Map<String, Object> ratings = jdbcTemplate.queryForMap("""
+            select count(*) as review_count, avg(rating) as average_rating
+            from marketplace.seller_reviews where seller_id = ? and status = 'VISIBLE'
+            """, sellerId);
+        return new SellerSummaryResponse(
+            verified,
+            ((Number) counts.get("sold_count")).longValue(),
+            ((Number) counts.get("active_count")).longValue(),
+            contacted == 0 ? null : (int) Math.round(replied * 100.0 / contacted),
+            contacted,
+            lastReply == null ? null : lastReply.toInstant(),
+            ratings.get("average_rating") == null ? null : ((Number) ratings.get("average_rating")).doubleValue(),
+            ((Number) ratings.get("review_count")).longValue()
+        );
     }
 
     @Transactional(readOnly = true)

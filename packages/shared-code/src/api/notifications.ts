@@ -1,10 +1,16 @@
 import { apiClient } from "./client";
 import { API_ENDPOINTS } from "./endpoints";
-import type { UnreadNotificationCountResponse, UserNotification } from "../types";
+import type { NotificationPage, UnreadNotificationCountResponse, UserNotification } from "../types";
 
 export const notificationAPI = {
   list: async () => {
     const response = await apiClient.get<UserNotification[]>(API_ENDPOINTS.notifications.list);
+    return response.data;
+  },
+  history: async (unread: boolean, beforeId?: number, signal?: AbortSignal) => {
+    const response = await apiClient.get<NotificationPage>(API_ENDPOINTS.notifications.list + "/page", {
+      params: { unread, beforeId, limit: 20 }, signal,
+    });
     return response.data;
   },
   unreadCount: async () => {

@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { mediaUrl, priceText, request } from "./api";
 import { Action, ErrorNotice, Loading, Screen, errorMessage, ui } from "./ui";
 import Icon from "./Icon";
+import HandoverPanel from "./HandoverPanel";
+import TradePaymentActions from "./TradePaymentActions";
+import OfferNegotiationActions from "./OfferNegotiationActions";
+import { orderMarketplaceOffers, type MarketplaceOffer } from "../../shared-code/src/utils/marketplaceOfferNegotiation";
+import type { TradePaymentFields } from "../../shared-code/src/utils/marketplaceTradePayment";
+import type { HandoverFields } from "../../shared-code/src/utils/marketplaceHandover";
 import { marketplaceOfferStatusLabel, marketplacePaymentStatusLabel, marketplaceTransactionStatusLabel, marketplaceStatusTone, marketplaceTransactionProgress } from "../../shared-code/src/utils/marketplaceStatus";
 
 type Vehicle = { listingTitle: string; listingPublicId?: string; listingImageUrl?: string | null; listingProvince?: string; buyerName?: string; sellerName?: string };
-type Offer = Vehicle & { publicId: string; amount: number; depositAmount: number; status: string; sellerId: number; buyerPhone?: string; buyerEmail?: string; buyerAddress?: string; message?: string };
-type Transaction = Vehicle & { publicId: string; transactionNumber: string; buyerId: number; sellerId: number; agreedPrice: number; depositAmount: number; status: string; paymentPublicId?: string; paymentStatus?: string; paymentProvider?: string; paymentStage?: string; paymentReference?: string; paymentAmount?: number };
+type Transaction = Vehicle & HandoverFields & TradePaymentFields & { publicId: string; transactionNumber: string; buyerId: number; sellerId: number; agreedPrice: number; depositAmount: number; status: string; paymentPublicId?: string; paymentStatus?: string; paymentProvider?: string; paymentStage?: string; paymentReference?: string; paymentAmount?: number };
 const tones = { success: { backgroundColor: "#e7f5ed", color: "#217546" }, warning: { backgroundColor: "#fff5de", color: "#9a6411" }, danger: { backgroundColor: "#fcebed", color: "#b33547" }, neutral: { backgroundColor: "#f0edf3", color: "#80718b" } };
 
 function Badge({ status, label }: { status: string; label: string }) {
@@ -33,13 +38,20 @@ function Progress({ status }: { status: string }) {
   return <View style={s.progress} accessibilityLabel="Tiến độ giao dịch">{["Chốt giá", "Thanh toán", "Bàn giao"].map((label, index) => <View key={label} style={s.step}><View style={[s.stepCircle, index < completed && s.stepDone, index === completed && s.stepCurrent]}>{index < completed ? <Icon name="checkmark" color="#35835b" size={13} /> : <Text style={[s.stepNumber, index === completed && { color: "white" }]}>{index + 1}</Text>}</View><Text style={[s.stepText, index < completed && { color: "#35835b" }, index === completed && { color: "#7c3aed" }]}>{label}</Text></View>)}</View>;
 }
 
-export default function DealsScreen({ token, userId, onExchanges, onDetail }: { token: string; userId?: number; onExchanges: () => void; onDetail?: (id: string) => void }) {
-  const [offers, setOffers] = useState<Offer[]>([]); const [transactions, setTransactions] = useState<Transaction[]>([]); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [version, setVersion] = useState(0); const locked = useRef(false);
-  const load = async () => { const [nextOffers, nextTransactions] = await Promise.all([request<Offer[]>("/marketplace/offers/mine", token), request<Transaction[]>("/marketplace/transactions/mine", token)]); setOffers(nextOffers); setTransactions(nextTransactions); };
-  useEffect(() => { let active = true; setLoading(true); setError(""); void Promise.all([request<Offer[]>("/marketplace/offers/mine", token), request<Transaction[]>("/marketplace/transactions/mine", token)]).then(([nextOffers, nextTransactions]) => { if (active) { setOffers(nextOffers); setTransactions(nextTransactions); } }).catch(cause => { if (active) setError(errorMessage(cause)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [token, version]);
-  const act = async (path: string, body?: unknown) => { if (locked.current) return; locked.current = true; setBusy(true); setError(""); try { await request(path, token, { method: "POST", body }); await load(); } catch (cause) { setError(errorMessage(cause)); } finally { locked.current = false; setBusy(false); } };
-  const payment = (tx: Transaction, stage: string, provider: string) => void act("/marketplace/transactions/" + tx.publicId + "/payments", { stage, provider });
-  const waiting = offers.filter(row => ["PENDING", "COUNTERED"].includes(row.status)).length;
+export default function DealsScreen({ token, userId, offerId, onExchanges, onDetail, onTransaction }: { token: string; userId?: number; offerId?: string; onExchanges: () => void; onDetail?: (id: string) => void; onTransaction?: (id: string) => void }) {
+  const [focusedOffer, setFocusedOffer] = useState(offerId);
+  const [offers, setOffers] = useState<MarketplaceOffer[]>([]); const [transactions, setTransactions] = useState<Transaction[]>([]); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [version, setVersion] = useState(0); const locked = useRef(false);
+  const load = async () => { const [nextOffers, nextTransactions] = await Promise.all([request<MarketplaceOffer[]>("/marketplace/offers/mine", token), request<Transaction[]>("/marketplace/transactions/mine", token)]); setOffers(nextOffers); setTransactions(nextTransactions); };
+  useEffect(() => { let active = true; setLoading(true); setError(""); void Promise.all([request<MarketplaceOffer[]>("/marketplace/offers/mine", token), request<Transaction[]>("/marketplace/transactions/mine", token)]).then(([nextOffers, nextTransactions]) => { if (active) { setOffers(nextOffers); setTransactions(nextTransactions); } }).catch(cause => { if (active) setError(errorMessage(cause)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [token, version]);
+  const run = async (task: () => Promise<unknown>) => {
+    if (locked.current) return;
+    locked.current = true; setBusy(true); setError("");
+    try { await task(); await load(); }
+    catch (cause) { setError(errorMessage(cause)); }
+    finally { locked.current = false; setBusy(false); }
+  };
+  const act = (path: string, body?: unknown) => run(() => request(path, token, { method: "POST", body }));
+  const waiting = offers.filter(row => row.status === "PENDING").length;
   const active = transactions.filter(row => !["COMPLETED", "CANCELLED", "REFUNDED"].includes(row.status)).length;
   const completed = transactions.filter(row => row.status === "COMPLETED").length;
   return <Screen title="Giao dịch của bạn" subtitle="Theo dõi đề nghị mua, tiền cọc, thanh toán và bàn giao xe.">
@@ -49,29 +61,31 @@ export default function DealsScreen({ token, userId, onExchanges, onDetail }: { 
     <View style={s.toolbar}><View style={s.toolbarCell}><Action title="Làm mới giao dịch" secondary disabled={busy || loading} onPress={() => setVersion(value => value + 1)} /></View><View style={s.toolbarCell}><Action title="Xem đề nghị trao đổi xe" secondary onPress={onExchanges} /></View></View>
     {loading ? <Loading text="Đang tải giao dịch của bạn..." /> : null}<ErrorNotice text={error} />
     <View style={s.sectionHeading}><View style={s.sectionIcon}><Icon name="pricetags-outline" size={20} /></View><View style={s.sectionTitle}><Text style={s.heading}>Đề nghị mua bán</Text><Text style={s.sectionHint}>Giá đề nghị và phản hồi giữa hai bên</Text></View><Text style={s.count}>{offers.length}</Text></View>
-    {offers.map(offer => {
+    {orderMarketplaceOffers(offers, focusedOffer).map(offer => {
       const seller = offer.sellerId === userId;
       return <View key={offer.publicId} style={s.card}><VehiclePhoto row={offer} onDetail={onDetail} /><View style={s.body}>
         <View style={s.cardTop}><Text style={s.role}>{seller ? "Bạn là người bán" : "Bạn là người mua"}</Text><Badge status={offer.status} label={marketplaceOfferStatusLabel(offer.status)} /></View>
         <Text style={s.vehicleTitle}>{offer.listingTitle}</Text><Text style={s.meta}>{(seller ? "Người mua: " : "Người bán: ") + ((seller ? offer.buyerName : offer.sellerName) || "Chưa cập nhật")}</Text>{offer.listingProvince ? <Text style={s.meta}>{offer.listingProvince}</Text> : null}
+        {focusedOffer === offer.publicId && <Text style={ui.label}>Đề nghị đang xem</Text>}
         <Amounts amount={offer.amount} deposit={offer.depositAmount} offer />
+        {offer.status === "PENDING" && offer.expiresAt && <Text style={ui.muted}>Hạn phản hồi · {new Date(offer.expiresAt).toLocaleString("vi-VN")}</Text>}
+        {offer.parentOfferPublicId && <Action title="Xem đề nghị trước" secondary onPress={() => setFocusedOffer(offer.parentOfferPublicId || undefined)} />}
         {offer.message ? <Text style={s.message}>{offer.message}</Text> : null}
         {seller ? <View style={s.contact}><Text style={s.contactTitle}>Liên hệ người mua</Text><Text style={s.contactText}>{offer.buyerName || "Chưa cập nhật họ tên"}</Text><Text style={s.contactText}>{offer.buyerPhone || "Chưa cập nhật điện thoại"}</Text>{offer.buyerEmail ? <Text style={s.contactText}>{offer.buyerEmail}</Text> : null}{offer.buyerAddress ? <Text style={s.contactText}>{offer.buyerAddress}</Text> : null}</View> : null}
-        {offer.status === "PENDING" && seller ? <Action title="Chấp nhận đề nghị mua" disabled={busy} onPress={() => Alert.alert("Chấp nhận giá đề nghị?", "Giao dịch sẽ được tạo và xe được giữ cho người mua.", [{ text: "Quay lại", style: "cancel" }, { text: "Chấp nhận", onPress: () => void act("/marketplace/offers/" + offer.publicId + "/accept") }])} /> : null}
+        <OfferNegotiationActions offer={offer} viewerId={userId} token={token} busy={busy} run={run} />
       </View></View>;
     })}
     {!offers.length && !loading ? <View style={s.empty}><Icon name="pricetags-outline" size={32} color="#b19cc0" /><Text style={s.emptyTitle}>Chưa có đề nghị mua bán.</Text><Text style={s.emptyText}>Các đề nghị bạn gửi hoặc nhận sẽ xuất hiện ở đây.</Text></View> : null}
     <View style={s.sectionHeading}><View style={[s.sectionIcon, { backgroundColor: "#e4f3eb" }]}><Icon name="wallet-outline" size={20} color="#218454" /></View><View style={s.sectionTitle}><Text style={s.heading}>Thanh toán và bàn giao</Text><Text style={s.sectionHint}>Theo dõi từng bước đến khi nhận xe</Text></View><Text style={s.count}>{transactions.length}</Text></View>
     {transactions.map(tx => {
-      const buyer = tx.buyerId === userId; const seller = tx.sellerId === userId; const pending = ["PENDING", "PROCESSING"].includes(tx.paymentStatus || "");
+      const buyer = tx.buyerId === userId; const seller = tx.sellerId === userId;
       return <View key={tx.publicId} style={s.card}><VehiclePhoto row={tx} onDetail={onDetail} /><View style={s.body}>
         <View style={s.cardTop}><Text selectable style={s.reference}>{tx.transactionNumber}</Text><Badge status={tx.status} label={marketplaceTransactionStatusLabel(tx.status)} /></View><Text style={s.vehicleTitle}>{tx.listingTitle}</Text><Text style={s.role}>{seller ? "Bạn là người bán" : "Bạn là người mua"}</Text><Text style={s.meta}>{(seller ? "Người mua: " : "Người bán: ") + ((seller ? tx.buyerName : tx.sellerName) || "Chưa cập nhật")}</Text>
         <Amounts amount={tx.agreedPrice} deposit={tx.depositAmount} /><Progress status={tx.status} />
         {tx.paymentReference ? <View style={s.payment}><View style={s.paymentTitle}><Icon name="card-outline" size={17} color="#735985" /><Text style={s.paymentMethod}>{tx.paymentProvider === "CASH_ON_DELIVERY" ? "Tiền mặt khi nhận xe" : tx.paymentStage === "DEPOSIT" ? "Chuyển khoản cọc" : "Chuyển khoản còn lại"}</Text></View><Text style={s.paymentAmount}>{priceText(tx.paymentAmount || 0)}</Text><Text selectable style={s.paymentReference}>{"Mã thanh toán: " + tx.paymentReference}</Text><Badge status={tx.paymentStatus || ""} label={marketplacePaymentStatusLabel(tx.paymentStatus)} /></View> : null}
-        {seller && pending && tx.paymentPublicId ? <Action tone="success" title={tx.paymentProvider === "CASH_ON_DELIVERY" ? "Xác nhận nhận tiền mặt và bàn giao" : "Xác nhận đã nhận chuyển khoản"} disabled={busy} onPress={() => Alert.alert("Xác nhận đã nhận tiền?", "Chỉ xác nhận sau khi đã đối chiếu khoản tiền thực nhận.", [{ text: "Quay lại", style: "cancel" }, { text: "Đã nhận tiền", onPress: () => void act("/marketplace/payments/" + tx.paymentPublicId + "/confirm") }])} /> : null}
-        {buyer && tx.status === "DEPOSIT_PENDING" && !tx.paymentPublicId ? <><Action title="Chọn chuyển khoản tiền cọc" disabled={busy} onPress={() => payment(tx, "DEPOSIT", "BANK_TRANSFER")} /><Action title="Chọn tiền mặt khi nhận xe" secondary disabled={busy} onPress={() => payment(tx, "FINAL", "CASH_ON_DELIVERY")} /></> : null}
-        {buyer && ["DEPOSIT_PAID", "INSPECTION_PENDING"].includes(tx.status) && tx.paymentStage === "DEPOSIT" && tx.paymentStatus === "PAID" ? <Action title="Thanh toán phần còn lại" disabled={busy} onPress={() => payment(tx, "FINAL", "BANK_TRANSFER")} /> : null}
-        {buyer && tx.status === "FULLY_PAID" ? <Action tone="success" title="Xác nhận đã nhận xe" disabled={busy} onPress={() => Alert.alert("Bạn đã nhận xe?", "Xác nhận sẽ hoàn tất giao dịch.", [{ text: "Quay lại", style: "cancel" }, { text: "Đã nhận xe", onPress: () => void act("/marketplace/transactions/" + tx.publicId + "/handover/confirm") }])} /> : null}
+        {userId !== undefined ? <TradePaymentActions transaction={tx} viewerId={userId} busy={busy} act={act} /> : null}
+        {buyer || seller ? <HandoverPanel transaction={tx} buyer={buyer} busy={busy} token={token} run={run} /> : null}
+        {onTransaction && <Action title="Xem lịch sử và xử lý giao dịch" secondary onPress={() => onTransaction(tx.publicId)} />}
       </View></View>;
     })}
     {!transactions.length && !loading ? <View style={s.empty}><Icon name="wallet-outline" size={32} color="#b19cc0" /><Text style={s.emptyTitle}>Chưa có giao dịch đang xử lý.</Text><Text style={s.emptyText}>Khi đề nghị được chấp nhận, thanh toán và bàn giao sẽ hiển thị tại đây.</Text></View> : null}

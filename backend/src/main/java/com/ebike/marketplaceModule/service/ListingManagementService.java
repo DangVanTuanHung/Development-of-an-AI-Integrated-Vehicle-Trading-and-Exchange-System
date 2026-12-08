@@ -37,7 +37,15 @@ public class ListingManagementService {
     public ListingResponse manage(String username, UUID id, String action) {
         Map<String,Object> row=owned(username,id);
         String status=nextStatus((String)row.get("status"),action);
-        boolean active=Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from marketplace.transactions where listing_id=? and status not in ('COMPLETED','CANCELLED','REFUNDED'))",Boolean.class,row.get("id")));
+        boolean active = Boolean.TRUE.equals(jdbc.queryForObject("""
+            select exists(
+                select 1 from marketplace.transactions
+                where ? in (listing_id, exchange_listing_id) and status not in ('COMPLETED','CANCELLED','REFUNDED')
+                union all
+                select 1 from marketplace.exchange_transactions
+                where ? in (offered_listing_id, requested_listing_id) and status not in ('COMPLETED','CANCELLED')
+            )
+            """, Boolean.class, row.get("id"), row.get("id")));
         if(active) throw new ResponseStatusException(HttpStatus.CONFLICT,"Tin đang có giao dịch; cần xử lý giao dịch trước.");
         if("renew".equals(action)) {
             boolean recent=Boolean.TRUE.equals(jdbc.queryForObject("select renewed_at>now()-interval '1 day' from marketplace.vehicle_listings where id=?",Boolean.class,row.get("id")));

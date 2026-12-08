@@ -1,0 +1,67 @@
+[
+  {
+    "id": "posting",
+    "phrases": ["cách đăng tin", "đăng tin thế nào", "đăng tin như thế nào", "muốn đăng tin", "hướng dẫn đăng", "đăng bán xe", "bán xe của tôi", "đăng tin ở đâu"],
+    "answer": "Để đăng bán xe: đăng nhập, mở Đăng tin (/sell), thêm ảnh và thông tin phương tiện, nhập giá cùng khu vực rồi kiểm tra nội dung trước khi gửi duyệt. Bạn có thể dùng AI để hỗ trợ điền thông tin từ ảnh; cần kiểm tra lại kết quả. Theo dõi trạng thái tại Tin của tôi (/my-listings)."
+  },
+  {
+    "id": "moderation",
+    "phrases": ["tin chưa hiện", "tin không hiện", "tin bị từ chối", "chờ duyệt", "chờ kiểm duyệt", "duyệt bao lâu", "tin nháp"],
+    "answer": "Mở Tin của tôi (/my-listings) để xem trạng thái và ghi chú kiểm duyệt. Tin nháp chưa được gửi duyệt; tin đang chờ hoặc bị từ chối chưa hiển thị công khai. Nếu bị từ chối, sửa nội dung theo ghi chú rồi gửi lại. Mình chưa có thời gian duyệt cam kết và không thể tự duyệt tin."
+  },
+  {
+    "id": "edit_listing",
+    "phrases": ["sửa tin", "chỉnh sửa tin", "đổi giá tin", "gỡ tin", "xóa tin đăng"],
+    "answer": "Mở Tin của tôi (/my-listings), chọn tin cần cập nhật rồi dùng thao tác sửa hoặc gỡ nếu trạng thái cho phép. Tin đang có giao dịch có thể bị hạn chế chỉnh sửa. Mình chỉ hướng dẫn; chưa thay đổi hoặc xóa tin thay bạn."
+  },
+  {
+    "id": "offer",
+    "phrases": ["cách trả giá", "gửi đề nghị", "gửi đề nghị thế nào", "thương lượng thế nào", "mua xe thế nào", "mua xe như thế nào", "cách mua xe"],
+    "answer": "Mở tin xe, xem thông tin và ảnh rồi nhắn người đăng để xác nhận tình trạng. Bạn có thể gửi đề nghị giá từ trang chi tiết; theo dõi phản hồi tại Giao dịch (/deals). Chỉ tiếp tục thanh toán theo trạng thái giao dịch sau khi hai bên thống nhất. Gửi đề nghị chưa có nghĩa là đã mua xe hoặc đã thanh toán."
+  },
+  {
+    "id": "payment_help",
+    "phrases": ["cách thanh toán", "thanh toán thế nào", "thanh toán như thế nào", "vnpay lỗi", "lỗi thanh toán", "thanh toán thất bại", "chuyển khoản chưa cập nhật", "đã trả tiền", "đã chuyển tiền", "đã thanh toán", "cách đặt cọc", "cọc như thế nào"],
+    "answer": "Vào Giao dịch (/deals) để xem đề nghị, trạng thái và các thao tác thanh toán đang được phép. Nếu đã chuyển tiền nhưng chưa cập nhật, giữ mã giao dịch và liên hệ người bán hoặc Hỗ trợ (/support) để đối soát; không thanh toán lặp lại khi chưa kiểm tra. Mình không truy cập tài khoản ngân hàng và không thể xác nhận tiền đã nhận chỉ từ lời nhắn."
+  },
+  {
+    "id": "messaging",
+    "phrases": ["cách nhắn tin", "nhắn người bán", "liên hệ người bán", "chat với người bán", "tin nhắn ở đâu"],
+    "answer": "Đăng nhập, mở tin xe rồi bấm nút nhắn tin với người đăng. Các cuộc trò chuyện nằm tại Tin nhắn (/messages). Nếu đó là tin của chính bạn, hệ thống không mở cuộc trò chuyện với bản thân."
+  },
+  {
+    "id": "exchange_help",
+    "phrases": ["cách trao đổi xe", "trao đổi xe thế nào", "đổi xe như thế nào", "thủ tục trao đổi", "hướng dẫn đổi xe"],
+    "answer": "Tìm tin có hỗ trợ trao đổi, mở chi tiết rồi nhắn người đăng để thống nhất xe đối ứng, khoản bù nếu có, tình trạng và thời điểm kiểm tra. Thông tin cho phép trao đổi trên tin chưa phải cam kết chấp nhận xe của bạn. Mình có thể lọc tin hỗ trợ trao đổi theo ngân sách và loại xe bạn cần."
+  },
+  {
+    "id": "avatar",
+    "phrases": ["đổi ảnh đại diện", "ảnh đại diện không hiện", "avatar không hiện", "cập nhật avatar", "đổi avatar", "sửa hồ sơ"],
+    "answer": "Mở hồ sơ tại /customer/profile để cập nhật thông tin và ảnh đại diện. Ảnh hỗ trợ JPEG, PNG hoặc WebP, tối đa 5 MB. Sau khi lưu, tải lại trang chi tiết tin đăng để kiểm tra; nếu ảnh không tải được, giao diện dùng chữ cái đầu tên làm ảnh thay thế."
+  },
+  {
+    "id": "favorites",
+    "phrases": ["lưu xe yêu thích", "xem xe yêu thích", "tin yêu thích", "bỏ yêu thích", "cách lưu tin"],
+    "answer": "Bấm biểu tượng trái tim hoặc Yêu thích trên tin xe để lưu. Mở Yêu thích (/favorites) để xem lại; bấm lần nữa để bỏ lưu. Nếu thao tác yêu cầu tài khoản, đăng nhập rồi thử lại."
+  },
+  {
+    "id": "account",
+    "phrases": ["đăng ký tài khoản", "tạo tài khoản", "không đăng nhập được", "quên mật khẩu", "lỗi đăng nhập"],
+    "answer": "Bạn có thể tạo tài khoản tại /signup và đăng nhập tại /auth bằng tên đăng nhập hoặc email. Nếu không vào được, kiểm tra lại thông tin và thông báo lỗi; trường hợp quên mật khẩu, liên hệ Hỗ trợ (/support) để được hướng dẫn khôi phục. Đừng gửi mật khẩu hoặc mã OTP vào cuộc trò chuyện này."
+  },
+  {
+    "id": "fees",
+    "phrases": ["phí đăng tin", "phí giao dịch", "phí lăn bánh", "tổng chi phí", "giá lăn bánh", "phí sang tên", "phí đăng ký"],
+    "answer": "Giá trên tin là giá chào bán của người đăng. Mình chưa có bảng phí áp dụng riêng cho giao dịch của bạn nên không tự cộng phí, thuế hoặc khuyến mãi. Hãy xác nhận từng khoản với người bán và kiểm tra thông tin đang hiển thị trước khi thanh toán; chi phí thủ tục còn phụ thuộc phương tiện và nơi thực hiện."
+  },
+  {
+    "id": "report",
+    "phrases": ["báo cáo tin", "tin lừa đảo", "nghi lừa đảo", "bị lừa", "thông tin sai", "báo cáo người bán"],
+    "answer": "Mở tin liên quan và dùng Báo cáo, ghi rõ lý do. Lưu lại tin nhắn, đường dẫn tin và chứng từ cần thiết rồi gửi Hỗ trợ (/support) nếu cần theo dõi. Nếu nghi giao dịch có vấn đề, hãy kiểm tra trước khi chuyển thêm tiền. Mình không thể kết luận một người lừa đảo chỉ từ thông tin chưa được xác minh."
+  },
+  {
+    "id": "support",
+    "phrases": ["liên hệ hỗ trợ", "gặp nhân viên", "gặp tư vấn viên", "tổng đài", "hotline", "số hỗ trợ"],
+    "answer": "Bạn có thể mở Hỗ trợ (/support) để xem kênh liên hệ đang công bố trên web. Mình chưa có số điện thoại hoặc giờ làm việc đã xác nhận trong dữ liệu cuộc trò chuyện này nên không tự cung cấp một số khác."
+  }
+]

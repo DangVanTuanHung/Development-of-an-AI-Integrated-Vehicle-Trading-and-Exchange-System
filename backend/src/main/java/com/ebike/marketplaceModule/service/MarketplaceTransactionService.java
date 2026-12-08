@@ -31,7 +31,41 @@ public class MarketplaceTransactionService {
         event(tx.get("id"),actor,(String)tx.get("status"),next,type,note);
     }
     @Transactional(readOnly=true)
-    public List<Map<String,Object>> mine(String username){long user=actor(username);return jdbc.queryForList(summary()+" where t.buyer_id=? or t.seller_id=? order by t.created_at desc",user,user);}
+    public List<Map<String,Object>> mine(String username) {
+        long user = actor(username);
+        return jdbc.queryForList("""
+            select t.public_id as "publicId", t.transaction_number as "transactionNumber",
+                l.title as "listingTitle", l.public_id as "listingPublicId", l.province as "listingProvince",
+                (select i.public_url from marketplace.vehicle_images i
+                 where i.listing_id=l.id and i.moderation_status='APPROVED'
+                 order by i.primary_image desc, i.sort_order, i.id limit 1) as "listingImageUrl",
+                t.buyer_id as "buyerId", t.seller_id as "sellerId", b.username as "buyerName", s.username as "sellerName",
+                t.agreed_price as "agreedPrice", t.exchange_value as "exchangeValue", t.payable_amount as "payableAmount",
+                t.deposit_amount as "depositAmount", t.status, t.created_at as "createdAt",
+                case when t.exchange_value > t.agreed_price then t.seller_id else t.buyer_id end as "payerId",
+                case when t.exchange_value > t.agreed_price then t.buyer_id else t.seller_id end as "payeeId",
+                p.public_id as "paymentPublicId", p.status as "paymentStatus", p.provider as "paymentProvider",
+                p.payment_stage as "paymentStage", p.payment_reference as "paymentReference", p.amount as "paymentAmount",
+                t.handover_revision as "handoverRevision", t.handover_at as "handoverAt",
+                t.handover_location as "handoverLocation", t.handover_note as "handoverNote",
+                t.buyer_plan_agreed_at as "buyerAgreedAt", t.seller_plan_agreed_at as "sellerAgreedAt",
+                t.buyer_handover_confirmed_at as "buyerConfirmedAt", t.seller_handover_confirmed_at as "sellerConfirmedAt",
+                (select count(*) from marketplace.transaction_evidence e where e.transaction_id=t.id) as "handoverEvidenceCount"
+            from marketplace.transactions t
+            join marketplace.vehicle_listings l on l.id=t.listing_id
+            join ebike_auth.users b on b.id=t.buyer_id
+            join ebike_auth.users s on s.id=t.seller_id
+            left join lateral (
+                select public_id, status, provider, payment_stage, payment_reference, amount
+                from marketplace_payment.payments
+                where transaction_id=t.id and status not in ('CANCELLED','FAILED')
+                    and (status <> 'PENDING' or expires_at > now())
+                order by created_at desc, id desc limit 1
+            ) p on true
+            where t.buyer_id=? or t.seller_id=?
+            order by t.created_at desc, t.id desc
+            """, user, user);
+    }
     @Transactional(readOnly=true)
     public List<Map<String,Object>> all(String username){if(!staff(actor(username)))throw forbidden();return jdbc.queryForList(summary()+" order by t.created_at desc");}
     private String summary(){return """
@@ -56,7 +90,7 @@ public class MarketplaceTransactionService {
         plan.put("buyerAgreedAt",tx.get("buyer_plan_agreed_at"));plan.put("sellerAgreedAt",tx.get("seller_plan_agreed_at"));plan.put("buyerConfirmedAt",tx.get("buyer_handover_confirmed_at"));plan.put("sellerConfirmedAt",tx.get("seller_handover_confirmed_at"));result.put("handover",plan);
         result.put("evidence",jdbc.queryForList("select public_id as \"publicId\",file_name as \"fileName\",mime_type as \"mimeType\",file_size as size,uploaded_by as \"uploadedBy\",created_at as \"createdAt\" from marketplace.transaction_evidence where transaction_id=? order by id",tx.get("id")));
         result.put("disputes",jdbc.queryForList("select public_id as \"publicId\",opened_by as \"openedBy\",description,status,resolution,created_at as \"createdAt\",resolved_at as \"resolvedAt\" from marketplace.disputes where transaction_id=? order by id desc",tx.get("id")));
-        result.put("history",jdbc.queryForList("select e.event_type as type,e.from_status as \"fromStatus\",e.to_status as \"toStatus\",e.note,u.username as actor,e.created_at as \"createdAt\" from marketplace.transaction_events e left join ebike_auth.users u on u.id=e.actor_id where e.transaction_id=? order by e.id desc",tx.get("id")));
+        result.put("history",jdbc.queryForList("select e.id,e.event_type as type,e.from_status as \"fromStatus\",e.to_status as \"toStatus\",e.note,u.username as actor,e.created_at as \"createdAt\" from marketplace.transaction_events e left join ebike_auth.users u on u.id=e.actor_id where e.transaction_id=? order by e.id desc",tx.get("id")));
         return result;
     }
     @Transactional

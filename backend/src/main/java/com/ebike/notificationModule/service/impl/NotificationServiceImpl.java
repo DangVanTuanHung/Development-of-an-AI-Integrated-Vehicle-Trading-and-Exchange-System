@@ -2,6 +2,7 @@ package com.ebike.notificationModule.service.impl;
 
 import com.ebike.authModule.entity.User;
 import com.ebike.authModule.repository.UserRepository;
+import com.ebike.notificationModule.dto.response.NotificationPageResponse;
 import com.ebike.notificationModule.dto.response.NotificationResponse;
 import com.ebike.notificationModule.dto.response.UnreadNotificationCountResponse;
 import com.ebike.notificationModule.entity.Notification;
@@ -10,10 +11,13 @@ import com.ebike.notificationModule.service.NotificationService;
 import com.ebike.notificationModule.service.NotificationStreamService;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -44,6 +48,20 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     @Transactional(readOnly = true)
+    public NotificationPageResponse history(Authentication authentication, Long beforeId, int limit, boolean unreadOnly) {
+        if (limit < 1 || limit > 50 || beforeId != null && beforeId <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bộ lọc trang thông báo không hợp lệ");
+        }
+        Long userId = getCurrentUserId(authentication);
+        List<Notification> notifications = notificationRepository.findHistory(
+            userId, beforeId == null ? Long.MAX_VALUE : beforeId, unreadOnly, PageRequest.of(0, limit + 1));
+        List<NotificationResponse> items = notifications.stream().limit(limit).map(this::toResponse).toList();
+        Long next = notifications.size() > limit ? notifications.get(limit - 1).getId() : null;
+        return new NotificationPageResponse(items, next, notificationRepository.countByUserIdAndReadAtIsNull(userId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public UnreadNotificationCountResponse getUnreadCount(Authentication authentication) {
         User user = getAuthenticatedUser(authentication);
         return new UnreadNotificationCountResponse(notificationRepository.countByUserIdAndReadAtIsNull(user.getId()));
@@ -56,10 +74,10 @@ public class NotificationServiceImpl implements NotificationService {
         Notification notification = notificationRepository.findByIdAndUserId(id, user.getId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Notification not found"));
         if (notification.getReadAt() == null) {
-            notification.setReadAt(LocalDateTime.now());
+            notification.setReadAt(utcNow());
         }
         NotificationResponse response = toResponse(notificationRepository.save(notification));
-        notificationStreamService.sendUnreadCount(user.getId());
+        sendUnreadCountAfterCommit(user.getId());
         return response;
     }
 
@@ -67,13 +85,13 @@ public class NotificationServiceImpl implements NotificationService {
     @Transactional
     public List<NotificationResponse> markAllAsRead(Authentication authentication) {
         User user = getAuthenticatedUser(authentication);
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = utcNow();
         List<Notification> notifications = notificationRepository.findByUserIdAndReadAtIsNull(user.getId());
         notifications.forEach(notification -> notification.setReadAt(now));
         List<NotificationResponse> responses = notificationRepository.saveAll(notifications).stream()
             .map(this::toResponse)
             .toList();
-        notificationStreamService.sendUnreadCount(user.getId());
+        sendUnreadCountAfterCommit(user.getId());
         return responses;
     }
 
@@ -89,6 +107,23 @@ public class NotificationServiceImpl implements NotificationService {
         return userRepository.findByUsername(authentication.getName())
             .or(() -> userRepository.findByEmail(authentication.getName()))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user not found"));
+    }
+
+    private void sendUnreadCountAfterCommit(Long userId) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            notificationStreamService.sendUnreadCount(userId);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                notificationStreamService.sendUnreadCount(userId);
+            }
+        });
+    }
+
+    private static LocalDateTime utcNow() {
+        return LocalDateTime.now(java.time.ZoneOffset.UTC).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
     }
 
     private NotificationResponse toResponse(Notification notification) {

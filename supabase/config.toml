@@ -1,0 +1,4 @@
+project_id = "motionx"
+
+[functions.motionx-vision]
+verify_jwt = false

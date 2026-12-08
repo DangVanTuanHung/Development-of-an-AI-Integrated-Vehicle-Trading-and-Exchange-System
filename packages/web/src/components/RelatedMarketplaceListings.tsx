@@ -83,7 +83,7 @@ export default function RelatedMarketplaceListings({ listing }: { listing: Marke
     if (busy.has(id)) return;
     setBusy(current => new Set(current).add(id)); setActionError("");
     try {
-      const result = await marketplaceAPI.toggleFavorite(id);
+      const result = await marketplaceAPI.setFavorite(id, !favorites.has(id));
       setFavorites(current => { const next = new Set(current); result.saved ? next.add(id) : next.delete(id); return next; });
     } catch { setActionError("Không thể cập nhật yêu thích. Vui lòng thử lại."); }
     finally { setBusy(current => { const next = new Set(current); next.delete(id); return next; }); }

@@ -143,7 +143,7 @@ export default function VehicleViewingsPage() {
     <header className="viewing-heading"><div><span className="viewing-eyebrow"><CalendarDays size={16} />MOTIONX · LỊCH XEM XE</span>
       <h1>Đặt lịch xem xe</h1><p>Cả hai chọn khoảng thời gian và địa điểm. AI giúp tìm phương án, điều chỉnh ngày hẹn và thương lượng đến khi cùng thống nhất.</p></div>
       <div className="viewing-actions"><Link to="/products" className="viewing-secondary">Tìm xe để đặt lịch</Link>
-        {isAuthenticated && <Link to="/notifications" className="viewing-secondary">Thông báo lịch hẹn</Link>}</div></header>
+        {isAuthenticated && <><Link to="/notifications" className="viewing-secondary">Thông báo lịch hẹn</Link><Link to="/appointments" className="viewing-secondary">Lịch xem xe trước đây</Link></>}</div></header>
     {isAuthenticated && <ol className="viewing-steps viewing-flow" aria-label="Quy trình đặt lịch">{["Chọn lịch", "AI đề xuất", "Xác nhận", "Chốt lịch"].map((text, index) => <li key={text} aria-current={index + 1 === step ? "step" : undefined} className={index + 1 <= step ? "is-done" : ""}><span>{index + 1}</span>{text}</li>)}</ol>}
     {!isAuthenticated ? <section className="viewing-empty"><CalendarDays size={42} /><h2>Đăng nhập để đặt và quản lý lịch xem xe</h2>
       <p>Lịch rảnh và địa điểm gặp chỉ hiển thị cho người mua và người bán trong yêu cầu.</p><Link to="/auth" state={{ from: "/viewings" + (listingId ? "?listing=" + listingId : requestId ? "?request=" + requestId : "") }} className="viewing-primary">Đăng nhập</Link></section>

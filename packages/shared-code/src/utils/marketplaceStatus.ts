@@ -21,6 +21,7 @@ const transactionLabels: Record<string, string> = {
   CANCELLATION_REQUESTED: "Chờ xác nhận hủy giao dịch",
   CANCELLED: "Đã hủy giao dịch",
   DISPUTED: "Đang có tranh chấp",
+  REFUND_PENDING: "Đang chờ hoàn tiền",
   REFUNDED: "Đã hoàn tiền",
 };
 
