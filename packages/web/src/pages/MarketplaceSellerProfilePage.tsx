@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, BadgeCheck, Bike, CalendarDays, CarFront, MapPin
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@ebike/shared-code/hooks";
+import { marketplaceSellerReviewTags } from "../../../shared-code/src/utils/marketplaceSellerProfile";
 import {
   formatMarketplacePrice,
   marketplaceAPI,
@@ -10,7 +11,7 @@ import {
 } from "../services/marketplace";
 
 type ListingTab = "active" | "sold";
-const reviewTags = ["Xe đúng mô tả", "Giao tiếp lịch sự", "Thủ tục thuận tiện", "Giao xe đúng hẹn"];
+const reviewTags = marketplaceSellerReviewTags;
 
 function formatDate(value: string) {
   const date = new Date(value);
