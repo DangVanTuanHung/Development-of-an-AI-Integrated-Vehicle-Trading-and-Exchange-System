@@ -96,12 +96,15 @@ public class MarketplaceOperationsService {
         Map<String,Object> report=one("select * from marketplace.listing_reports where id=? for update",id);
         if (!"OPEN".equals(report.get("status"))) throw new ResponseStatusException(HttpStatus.CONFLICT,"Báo cáo đã được xử lý");
         if (actor==number(report.get("reporter_id"))) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Không tự xử lý báo cáo của mình");
-        Map<String,Object> listing=one("select public_id,seller_id from marketplace.vehicle_listings where id=?", report.get("listing_id"));
+        Map<String,Object> listing=one("select public_id,seller_id,status from marketplace.vehicle_listings where id=? for update", report.get("listing_id"));
         if (actor==number(listing.get("seller_id"))) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Không tự xử lý báo cáo về tin của mình");
         String action=body.getOrDefault("action","");
         String note=body.get("note");
         requireNote(note);
-        if (!Set.of("DISMISS","HIDE").contains(action)) throw bad("Chọn bỏ qua hoặc ẩn tin vi phạm");
+        if ("ACKNOWLEDGE".equals(action) && "PUBLISHED".equals(listing.get("status"))) {
+            throw bad("Tin vẫn đang hiển thị. Hãy chọn ẩn tin hoặc bỏ qua báo cáo.");
+        }
+        if (!Set.of("DISMISS","HIDE","ACKNOWLEDGE").contains(action)) throw bad("Chọn bỏ qua hoặc ẩn tin vi phạm");
         if ("HIDE".equals(action)) moderate(username,(UUID)listing.get("public_id"),Map.of("action","HIDE","reason","SUSPICIOUS_CONTENT","note",note));
         String status="DISMISS".equals(action)?"DISMISSED":"RESOLVED";
         jdbc.update("update marketplace.listing_reports set status=?,resolution=?,resolution_note=?,resolved_by=?,resolved_at=now() where id=?",status,action,note,actor,id);

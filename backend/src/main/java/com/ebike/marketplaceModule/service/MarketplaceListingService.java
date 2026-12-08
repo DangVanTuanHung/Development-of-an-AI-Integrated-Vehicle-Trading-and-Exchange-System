@@ -222,6 +222,9 @@ public class MarketplaceListingService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found"));
         User reporter = userRepository.findByUsername(username)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
+        if (!java.util.Set.of("PUBLISHED", "RESERVED", "SOLD", "EXCHANGED").contains(listing.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tin công khai");
+        }
         String reasonCode = normalizeOptional(body.get("reasonCode"));
         boolean structured = reasonCode != null || body.containsKey("details");
         if (reasonCode == null && !structured) reasonCode = "OTHER";
