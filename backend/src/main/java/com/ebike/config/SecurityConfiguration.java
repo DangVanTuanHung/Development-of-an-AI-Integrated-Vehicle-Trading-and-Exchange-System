@@ -45,6 +45,7 @@ public class SecurityConfiguration {
                 .requestMatchers("/admin/**").hasRole("ADMIN")
                 .requestMatchers("/manager/marketplace/**", "/manager/support-tickets/**").hasAnyRole("MANAGER", "ADMIN")
                 .requestMatchers(HttpMethod.POST, "/orders/quote").permitAll()
+                .requestMatchers("/chatbot/conversations", "/chatbot/conversations/**").authenticated()
                 .requestMatchers(HttpMethod.POST, "/support/tickets").permitAll()
                 .requestMatchers(HttpMethod.GET, "/support/tickets/mine").authenticated()
                 .requestMatchers(HttpMethod.POST, "/orders/email-verification/send", "/orders/email-verification/verify").permitAll()
