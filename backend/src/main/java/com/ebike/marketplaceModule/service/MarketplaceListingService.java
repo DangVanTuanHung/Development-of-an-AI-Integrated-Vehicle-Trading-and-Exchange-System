@@ -4,6 +4,7 @@ import com.ebike.authModule.entity.User;
 import com.ebike.authModule.repository.UserRepository;
 import com.ebike.marketplaceModule.dto.CreateListingRequest;
 import com.ebike.marketplaceModule.dto.ListingResponse;
+import com.ebike.marketplaceModule.dto.SellerSummaryResponse;
 import com.ebike.marketplaceModule.entity.VehicleListing;
 import com.ebike.marketplaceModule.repository.VehicleListingRepository;
 import java.text.Normalizer;

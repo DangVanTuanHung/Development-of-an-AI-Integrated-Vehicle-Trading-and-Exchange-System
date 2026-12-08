@@ -2,6 +2,7 @@ package com.ebike.marketplaceModule.controller;
 
 import com.ebike.marketplaceModule.dto.CreateListingRequest;
 import com.ebike.marketplaceModule.dto.ListingResponse;
+import com.ebike.marketplaceModule.dto.SellerSummaryResponse;
 import com.ebike.marketplaceModule.service.MarketplaceListingService;
 import jakarta.validation.Valid;
 import java.util.List;
