@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { useNotificationHistory } from "../../../../shared-code/src/hooks/useNotificationHistory";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createNotificationHistory } from "../../../../shared-code/src/utils/notificationHistory";
 import { internalNotificationTarget } from "../../../../shared-code/src/utils/notificationTargets";
 import { useAuth } from "@ebike/shared-code/hooks";
 import { Link, useNavigate } from "react-router-dom";
@@ -15,7 +15,9 @@ const CustomerNotificationsPage = () => {
 
 function NotificationInbox() {
   const navigate = useNavigate();
-  const inbox = useNotificationHistory(notificationAPI.history);
+  const history = useMemo(() => createNotificationHistory(notificationAPI.history), []);
+  const inbox = { ...useSyncExternalStore(history.subscribe, history.snapshot), ...history };
+  useEffect(() => { void history.refresh(); return history.cancel; }, [history]);
   const opening = useRef(new Set<number>());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
