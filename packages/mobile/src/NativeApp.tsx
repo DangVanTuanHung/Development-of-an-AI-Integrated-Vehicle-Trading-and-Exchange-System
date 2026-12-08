@@ -4,6 +4,7 @@ import { ActivityIndicator, Alert, AppState, BackHandler, Image, Keyboard, Keybo
 import Navigation from "../Navigation";
 import useNavigationCounts from "./useNavigationCounts";
 import { badgeText } from "../../shared-code/src/utils/navigationCounts";
+import { canOpenMarketplaceListing } from "../../shared-code/src/utils/marketplaceListingVisibility";
 import { ApiError, Brand, Category, Listing, Profile, mediaUrl, priceText, request } from "./api";
 import ComparisonScreen from "./ComparisonScreen";
 import ChatbotScreen, { type AdvisorMessage } from "./ChatbotScreen";
@@ -286,11 +287,21 @@ export default function NativeApp() {
   };
   const addComparison = (item: Listing) => { if (comparisonItems.length >= 3 && !comparisonItems.some(value => value.publicId === item.publicId)) { Alert.alert("Tối đa 3 xe", "Bỏ một xe trong bảng so sánh để thêm xe khác."); return; } setComparisonItems(current => current.some(value => value.publicId === item.publicId) ? current.filter(value => value.publicId !== item.publicId) : [...current, item]); };
 
-  const listingCard = (item: Listing) => <Pressable key={item.publicId} onPress={() => go({ name: "detail", id: item.publicId })} style={styles.card}>
-    {item.imageUrl ? <Image source={{ uri: mediaUrl(item.imageUrl) }} style={styles.cardImage} resizeMode="contain" /> : <View style={[styles.cardImage, styles.placeholder]}><Text style={{ fontSize: 38 }}>🚲</Text></View>}
-    <View style={styles.cardBody}><Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text><Text style={styles.price}>{priceText(item.price)}</Text><Text style={styles.muted}>{item.province}{item.manufactureYear ? ` · ${item.manufactureYear}` : ""}</Text><View style={styles.row}><Text style={styles.small}>{item.sellerName}</Text><Pressable onPress={event => { event.stopPropagation(); toggleFavorite(item.publicId); }} hitSlop={12}><Text style={[styles.heart, favoriteIds.has(item.publicId) && { color: "#e11d48" }]}>{favoriteIds.has(item.publicId) ? "♥" : "♡"}</Text></Pressable></View></View>
-  </Pressable>;
-
+  const listingCard = (item: Listing) => {
+    const available = canOpenMarketplaceListing(item.status);
+    return <View key={item.publicId} style={styles.card}>
+      {available ? <Pressable accessibilityRole="button" accessibilityLabel={"Xem " + item.title} onPress={() => go({ name: "detail", id: item.publicId })}>
+        {item.imageUrl ? <Image source={{ uri: mediaUrl(item.imageUrl) }} style={styles.cardImage} resizeMode="contain" />
+          : <View style={[styles.cardImage, styles.placeholder]}><Text style={styles.muted}>Chưa có ảnh xe</Text></View>}
+      </Pressable> : <Text style={[styles.muted, { padding: 16 }]}>Tin hiện không công khai</Text>}
+      <View style={styles.cardBody}>
+        <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
+        <Text style={styles.price}>{priceText(item.price)}</Text>
+        <Text style={styles.muted}>{item.province}</Text>
+        <Button label="Bỏ khỏi yêu thích" outline disabled={pendingFavorites.has(item.publicId)} onPress={() => toggleFavorite(item.publicId, false)} />
+      </View>
+    </View>;
+  };
   if (!ready) return <View style={styles.center}><ActivityIndicator color={purple} size="large" /></View>;
   if (route.name === "web") return <View style={{ flex: 1 }}><View style={styles.webHeader}><BackButton onPress={back} /><Text style={styles.webTitle} numberOfLines={1}>{route.title}</Text></View><Navigation initialPath={route.path} sessionToken={token} onTokenChange={value => { if (value === token) return; setToken(value); if (value) void SecureStore.setItemAsync("motionx.mobile.token", value); else void SecureStore.deleteItemAsync("motionx.mobile.token"); }} onNativeNavigate={path => { const pathname = path.split("?")[0]; if (["/", "/products", "/models", "/favorites", "/my-listings", "/profile", "/sell", "/messages", "/compare-listings", "/viewings", "/appointments", "/exchanges", "/deals", "/notifications", "/my-reports", "/marketplace-account", "/support", "/chatbot"].includes(pathname) || pathname.startsWith("/listing/") || pathname.startsWith("/seller/") || pathname.startsWith("/deals/") || pathname.startsWith("/sell/") || pathname.startsWith("/admin") || pathname.startsWith("/manager")) { openPath(path, "MOTIONX"); return true; } return false; }} onExit={back} hideTabs /></View>;
 
