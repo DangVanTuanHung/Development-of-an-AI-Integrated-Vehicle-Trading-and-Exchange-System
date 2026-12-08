@@ -62,6 +62,7 @@ const router = createBrowserRouter([
       { path: "sell/:id/edit", element: <PostListingPage /> },
       { path: "my-listings", element: <div className="mx-auto max-w-7xl px-4 pb-20 pt-28 sm:px-6"><MyListingsDashboard /></div> },
       { path: "deals", element: <MarketplaceDealsPage /> },
+      { path: "deals/:transactionId", element: <MarketplaceDealsPage /> },
       { path: "messages", element: <MarketplaceMessagesPage /> },
       { path: "product/:id", element: <ProductDetailPage /> },
       { path: "models/:id", element: <ProductDetailPage /> },
