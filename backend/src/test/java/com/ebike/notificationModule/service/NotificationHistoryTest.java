@@ -34,8 +34,8 @@ class NotificationHistoryTest {
         Authentication auth = mock(Authentication.class);
         when(auth.getName()).thenReturn("reader");
         when(users.findByUsername("reader")).thenReturn(Optional.of(user));
-        when(repository.findHistory(19L, 100L, true, PageRequest.of(0, 3)))
-            .thenReturn(List.of(notification(91), notification(87), notification(70)));
+        List<Notification> results = List.of(notification(91), notification(87), notification(70));
+        when(repository.findHistory(19L, 100L, true, PageRequest.of(0, 3))).thenReturn(results);
         when(repository.countByUserIdAndReadAtIsNull(19L)).thenReturn(7L);
 
         var page = service.history(auth, 100L, 2, true);
