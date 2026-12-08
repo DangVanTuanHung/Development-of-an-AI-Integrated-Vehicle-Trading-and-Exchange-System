@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { filterVehicleCatalog } from "../../../../shared-code/src/utils/vehicleCatalog";
 import { apiClient } from "@ebike/shared-code/api";
 
 type Kind = "categories" | "brands" | "models";
@@ -8,6 +9,8 @@ const empty: Form = { name: "", slug: "", active: true, brandId: "", categoryId:
 const kinds: [Kind, string][] = [["categories", "Loại phương tiện"], ["brands", "Hãng xe"], ["models", "Dòng xe"]];
 
 export default function AdminVehicleCatalogPage() {
+  const [keyword, setKeyword] = useState("");
+  const [status, setStatus] = useState("");
   const [kind, setKind] = useState<Kind>("categories");
   const [rows, setRows] = useState<Entry[]>([]);
   const [brands, setBrands] = useState<Entry[]>([]);
@@ -49,6 +52,7 @@ export default function AdminVehicleCatalogPage() {
     } catch (cause: any) { if (mounted.current) setError(cause?.response?.data?.message || "Không thể lưu danh mục."); }
     finally { locked.current = false; if (mounted.current) setBusy(false); }
   };
+  const visible = filterVehicleCatalog(rows, keyword, status);
   const cls = "rounded-xl border bg-white px-4 py-2 text-sm";
   return <div className="space-y-5">
     <h2 className="text-2xl font-bold">Danh mục phương tiện</h2>
@@ -61,6 +65,13 @@ export default function AdminVehicleCatalogPage() {
     </div>
     {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
     {success && <p role="status" className="rounded-xl bg-emerald-50 p-4 text-emerald-700">{success}</p>}
+    <div className="flex flex-wrap gap-3">
+      <input aria-label="Tìm tên hoặc mã danh mục" className={cls} value={keyword} onChange={event => setKeyword(event.target.value)} placeholder="Tìm tên hoặc mã" maxLength={120} />
+      <select aria-label="Trạng thái danh mục" className={cls} value={status} onChange={event => setStatus(event.target.value)}>
+        <option value="">Tất cả trạng thái</option><option value="active">Đang sử dụng</option><option value="inactive">Ngừng sử dụng</option>
+      </select>
+      <span role="status">{visible.length}/{rows.length} mục</span>
+    </div>
     {form && <form onSubmit={save} className="space-y-3 rounded-2xl border bg-white p-5">
       <h3 className="font-bold">{form.id ? "Chỉnh sửa" : "Thêm danh mục"}</h3>
       <fieldset disabled={busy} className="space-y-3">
@@ -78,10 +89,10 @@ export default function AdminVehicleCatalogPage() {
         <div className="flex gap-2"><button type="submit" className={cls}>{busy ? "Đang lưu..." : "Lưu"}</button><button type="button" onClick={() => setForm(null)} className={cls}>Hủy</button></div>
       </fieldset>
     </form>}
-    {loading ? <p role="status">Đang tải...</p> : <div className="grid gap-3 sm:grid-cols-2">{rows.map(row => <article key={row.id} className="flex items-center justify-between gap-3 rounded-xl border bg-white p-4">
+    {loading ? <p role="status">Đang tải...</p> : <div className="grid gap-3 sm:grid-cols-2">{visible.map(row => <article key={row.id} className="flex items-center justify-between gap-3 rounded-xl border bg-white p-4">
       <div><b>{row.name}</b><p className="text-xs text-slate-500">{row.slug} · {row.active ? "Đang sử dụng" : "Ngừng sử dụng"}</p></div>
       <button type="button" disabled={busy} className={cls} onClick={() => { setError(""); setSuccess(""); setForm({ id: row.id, name: row.name, slug: row.slug, active: row.active, brandId: String(row.brand_id || ""), categoryId: String(row.category_id || "") }); }}>Sửa</button>
     </article>)}</div>}
-    {!loading && !rows.length && !error && <p>Chưa có mục trong danh mục này.</p>}
+    {!loading && !visible.length && !error && <p>Không có mục phù hợp với bộ lọc.</p>}
   </div>;
 }
