@@ -81,6 +81,20 @@ async function press(tree, label) { await act(async () => { const nodes = tree.r
 async function nativeInput(tree, label, value) { await act(async () => { const field = tree.root.findAllByType('TextInput').find(node => node.props.accessibilityLabel === label); assert.ok(field, `Input ${label} exists`); field.props.onChangeText(value); await flush(); }); }
 
 (async () => {
+  await test('recent vehicles require confirmation and clear only the signed-in history', async () => {
+    const Recent = require('../src/RecentViews').default;
+    handle = async (url, token, options = {}) => options.method === 'DELETE' ? {} : [listing];
+    let opened;
+    const tree = await render(Recent, { token: 'recent-test', onDetail(id) { opened = id; } });
+    await action(tree, listing.title);
+    assert.equal(opened, listing.publicId);
+    await action(tree, 'Xóa lịch sử xe đã xem');
+    assert.equal(calls.some(call => call.method === 'DELETE'), false);
+    await act(async () => { lastAlert[2].find(button => button.text === 'Xóa lịch sử').onPress(); await flush(); });
+    assert.ok(calls.some(call => call.url === '/marketplace/discovery/recent' && call.method === 'DELETE'));
+    assert.equal(tree.root.findAllByType(Action).some(node => node.props.title === listing.title), false);
+    await dispose(tree);
+  });
   await test('saved catalog filters round-trip province category brand and price', async () => {
     const { savedSearchFilters, savedSearchLink } = require('../../shared-code/src/utils/marketplaceSavedSearch');
     const filters = readMarketplaceFilters('?category=xe-tai&province=TP.HCM&brand=3&minPrice=10&sort=priceAsc');
