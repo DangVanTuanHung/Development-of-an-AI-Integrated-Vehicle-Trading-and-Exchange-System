@@ -221,12 +221,38 @@ public class MarketplaceListingService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found"));
         User reporter = userRepository.findByUsername(username)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
-        String reason = normalizeOptional(body.get("reason"));
+        String reasonCode = normalizeOptional(body.get("reasonCode"));
+        boolean structured = reasonCode != null || body.containsKey("details");
+        if (reasonCode == null && !structured) reasonCode = "OTHER";
+        if (reasonCode == null || !java.util.Set.of("WRONG_INFORMATION", "FAKE_LISTING", "DUPLICATE_LISTING",
+                "INAPPROPRIATE_CONTENT", "SUSPECTED_FRAUD", "OTHER").contains(reasonCode)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Loại báo cáo không hợp lệ");
+        }
+        String reason = normalizeOptional(body.get(structured ? "details" : "reason"));
+        if (structured && (reason == null || reason.length() < 10)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mô tả cần ít nhất 10 ký tự");
+        }
+        String evidenceUrl = normalizeOptional(body.get("evidenceUrl"));
+        if (evidenceUrl != null) {
+            try {
+                java.net.URI uri = java.net.URI.create(evidenceUrl);
+                if (evidenceUrl.length() > 1000 || uri.getHost() == null || uri.getUserInfo() != null
+                    || !("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))) {
+                    throw new IllegalArgumentException();
+                }
+            } catch (IllegalArgumentException invalid) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Liên kết bằng chứng không hợp lệ");
+            }
+        }
         if (reason == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Report reason is required");
         if (reason.length() > 2000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Lý do tối đa 2000 ký tự");
         if (listing.getSeller().getId().equals(reporter.getId())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không báo cáo tin của chính mình");
-        jdbcTemplate.update("insert into marketplace.listing_reports(listing_id, reporter_id, reason) values (?, ?, ?) on conflict (listing_id, reporter_id) where status='OPEN' do nothing", listing.getId(), reporter.getId(), reason);
-        return Map.of("reported", true);
+        int inserted = jdbcTemplate.update("""
+            insert into marketplace.listing_reports(listing_id, reporter_id, reason, reason_code, evidence_url)
+            values (?, ?, ?, ?, ?)
+            on conflict (listing_id, reporter_id) where status='OPEN' do nothing
+            """, listing.getId(), reporter.getId(), reason, reasonCode, evidenceUrl);
+        return Map.of("reported", true, "duplicate", inserted == 0);
     }
 
     @Transactional
