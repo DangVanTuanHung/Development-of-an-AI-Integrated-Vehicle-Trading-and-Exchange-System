@@ -1,12 +1,21 @@
 package com.ebike.marketplaceModule.advisor;
 
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class AdvisorIntentClassifierTest {
     private final AdvisorIntentClassifier classifier = new AdvisorIntentClassifier();
     record Input(String text, boolean context) {}
+
+    @Test void distinguishesManualExclusionFromManualPreference() {
+        for (String phrase : List.of("không lấy xe số sàn", "không mua số sàn", "loại xe số sàn", "ko chọn xe số sàn")) {
+            assertEquals("NOT_MANUAL", classifier.classify("Tìm xe dưới 300 triệu nhưng " + phrase, true).entities().transmission());
+        }
+        assertEquals("MANUAL", classifier.classify("Tôi muốn mua xe số sàn", false).entities().transmission());
+        assertEquals("CVT", classifier.classify("Tìm xe hộp số CVT", false).entities().transmission());
+    }
 
     @Test void understandsFiftyVietnameseVariations() {
         List<Input> inputs = List.of(
