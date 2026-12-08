@@ -1,15 +1,19 @@
 package com.ebike.notificationModule.controller;
 
+import com.ebike.notificationModule.dto.response.NotificationPageResponse;
 import com.ebike.notificationModule.dto.response.NotificationResponse;
 import com.ebike.notificationModule.dto.response.UnreadNotificationCountResponse;
 import com.ebike.notificationModule.service.NotificationService;
 import com.ebike.notificationModule.service.NotificationStreamService;
 import java.util.List;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -28,6 +32,17 @@ public class NotificationController {
     @GetMapping
     public List<NotificationResponse> getNotifications(Authentication authentication) {
         return notificationService.getNotifications(authentication);
+    }
+
+    @GetMapping("/page")
+    public ResponseEntity<NotificationPageResponse> history(
+        Authentication authentication,
+        @RequestParam(required = false) Long beforeId,
+        @RequestParam(defaultValue = "20") int limit,
+        @RequestParam(defaultValue = "false") boolean unread
+    ) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .body(notificationService.history(authentication, beforeId, limit, unread));
     }
 
     @GetMapping("/stream")

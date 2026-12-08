@@ -2,6 +2,7 @@ package com.ebike.notificationModule.service.impl;
 
 import com.ebike.authModule.entity.User;
 import com.ebike.authModule.repository.UserRepository;
+import com.ebike.notificationModule.dto.response.NotificationPageResponse;
 import com.ebike.notificationModule.dto.response.NotificationResponse;
 import com.ebike.notificationModule.dto.response.UnreadNotificationCountResponse;
 import com.ebike.notificationModule.entity.Notification;
@@ -10,6 +11,7 @@ import com.ebike.notificationModule.service.NotificationService;
 import com.ebike.notificationModule.service.NotificationStreamService;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -40,6 +42,20 @@ public class NotificationServiceImpl implements NotificationService {
         return notificationRepository.findByUserIdOrderByCreatedAtDesc(user.getId()).stream()
             .map(this::toResponse)
             .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public NotificationPageResponse history(Authentication authentication, Long beforeId, int limit, boolean unreadOnly) {
+        if (limit < 1 || limit > 50 || beforeId != null && beforeId <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bộ lọc trang thông báo không hợp lệ");
+        }
+        Long userId = getCurrentUserId(authentication);
+        List<Notification> notifications = notificationRepository.findHistory(
+            userId, beforeId == null ? Long.MAX_VALUE : beforeId, unreadOnly, PageRequest.of(0, limit + 1));
+        List<NotificationResponse> items = notifications.stream().limit(limit).map(this::toResponse).toList();
+        Long next = notifications.size() > limit ? notifications.get(limit - 1).getId() : null;
+        return new NotificationPageResponse(items, next, notificationRepository.countByUserIdAndReadAtIsNull(userId));
     }
 
     @Override

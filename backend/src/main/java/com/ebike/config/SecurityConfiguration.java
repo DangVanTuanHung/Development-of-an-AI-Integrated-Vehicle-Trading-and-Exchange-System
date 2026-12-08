@@ -115,7 +115,7 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.GET, "/favorites").hasAuthority(PermissionConstants.Customer.FAVORITE_VIEW)
                 .requestMatchers(HttpMethod.POST, "/favorites").hasAuthority(PermissionConstants.Customer.FAVORITE_UPDATE)
                 .requestMatchers(HttpMethod.DELETE, "/favorites/*").hasAuthority(PermissionConstants.Customer.FAVORITE_UPDATE)
-                .requestMatchers(HttpMethod.GET, "/notifications", "/notifications/unread-count", "/notifications/stream").authenticated()
+                .requestMatchers(HttpMethod.GET, "/notifications", "/notifications/page", "/notifications/unread-count", "/notifications/stream").authenticated()
                 .requestMatchers(HttpMethod.PATCH, "/notifications/*/read", "/notifications/read-all").authenticated()
                 .requestMatchers(HttpMethod.GET, "/payments/history").hasAnyAuthority(
                     PermissionConstants.Customer.PAYMENT_VIEW_OWN,
