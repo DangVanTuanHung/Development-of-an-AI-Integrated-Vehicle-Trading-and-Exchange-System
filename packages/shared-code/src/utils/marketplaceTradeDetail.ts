@@ -28,6 +28,14 @@ export type TradeDispute = {
   resolvedAt: string | null;
 };
 
+export type TradeEvidence = {
+  publicId: string;
+  fileName: string;
+  size: number;
+  mimeType: string;
+  createdAt: string;
+};
+
 export type MarketplaceTradeDetail = {
   publicId: string;
   transactionNumber: string;
@@ -42,6 +50,7 @@ export type MarketplaceTradeDetail = {
   cancellationReason: string | null;
   history: TradeHistoryEvent[];
   refunds: TradeRefund[];
+  evidence: TradeEvidence[];
   disputes: TradeDispute[];
 };
 

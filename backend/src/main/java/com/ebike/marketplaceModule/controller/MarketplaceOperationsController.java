@@ -17,6 +17,10 @@ public class MarketplaceOperationsController {
     @GetMapping("/reports") public List<Map<String,Object>> reports() { return service.reports(); }
     @PostMapping("/reports/{id}/resolve") public Map<String,Object> resolve(Authentication auth, @PathVariable Long id, @RequestBody Map<String,String> body) { return service.resolve(auth.getName(), id, body); }
     @PostMapping("/transactions/{id}/resume") public Map<String,Object> resume(Authentication auth, @PathVariable UUID id, @RequestBody Map<String,String> body) { return service.resume(auth.getName(), id, body.get("note")); }
+    @PostMapping("/transactions/{id}/resolve-dispute")
+    public Map<String,Object> resolveDispute(Authentication auth, @PathVariable UUID id, @RequestBody Map<String,String> body) {
+        return service.resolveDispute(auth.getName(), id, body.get("action"), body.get("note"));
+    }
     @GetMapping("/transactions") public List<Map<String,Object>> transactions() { return service.transactions(); }
     @PostMapping("/transactions/{id}/dispute") public Map<String,Object> dispute(Authentication auth, @PathVariable UUID id, @RequestBody Map<String,String> body) { return service.dispute(auth.getName(), id, body.get("note")); }
 }

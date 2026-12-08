@@ -4,6 +4,7 @@ import { useAuth } from "@ebike/shared-code/hooks";
 import { apiClient } from "@ebike/shared-code/api";
 import { RefreshCw, ShieldCheck } from "lucide-react";
 import ListingModerationDetail from "./ListingModerationDetail";
+import StaffTradeDetails from "./StaffTradeDetails";
 import { formatMarketplacePrice } from "../../services/marketplace";
 import VehicleThumbnail from "../../components/VehicleThumbnail";
 
@@ -11,7 +12,7 @@ type Row = { [key: string]: any };
 const LISTING_BATCH = 16;
 const labels: Record<string,string> = { PENDING_REVIEW:"Chờ duyệt", PUBLISHED:"Đang hiển thị", REJECTED:"Trả lại / từ chối", SUSPENDED:"Đã đình chỉ", RESERVED:"Đang giao dịch", SOLD:"Đã bán", EXCHANGED:"Đã trao đổi", ARCHIVED:"Đã gỡ", EXPIRED:"Hết hạn", OPEN:"Chờ xử lý", RESOLVED:"Đã xử lý", DISMISSED:"Đã bỏ qua", DEPOSIT_PENDING:"Chờ đặt cọc", DEPOSIT_PAID:"Đã đặt cọc", INSPECTION_PENDING:"Chờ kiểm tra xe", FINAL_PAYMENT_PENDING:"Chờ thanh toán", FULLY_PAID:"Đã thanh toán đủ", COMPLETED:"Hoàn tất", CANCELLED:"Đã hủy", DISPUTED:"Đang tranh chấp", REFUNDED:"Đã hoàn tiền" };
 const reasons: Record<string,string> = { MISSING_INFORMATION:"Thiếu thông tin", INVALID_IMAGE:"Ảnh không phù hợp", WRONG_CATEGORY:"Sai danh mục", DUPLICATE_LISTING:"Tin trùng", UNREALISTIC_PRICE:"Giá bất thường", SUSPICIOUS_CONTENT:"Nội dung đáng ngờ", INVALID_DOCUMENT:"Giấy tờ không hợp lệ", OTHER:"Lý do khác" };
-const actions: Record<string,string> = { APPROVE:"Duyệt tin", REJECT:"Từ chối", REQUEST_EDIT:"Yêu cầu sửa", HIDE:"Ẩn tin", RESTORE:"Chuyển về chờ duyệt", DISMISS:"Bỏ qua báo cáo", DISPUTE:"Mở tranh chấp", RESUME:"Kết thúc tranh chấp, tiếp tục giao dịch" };
+const actions: Record<string,string> = { APPROVE:"Duyệt tin", REJECT:"Từ chối", REQUEST_EDIT:"Yêu cầu sửa", HIDE:"Ẩn tin", RESTORE:"Chuyển về chờ duyệt", DISMISS:"Bỏ qua báo cáo", ACKNOWLEDGE:"Ghi nhận báo cáo", DISPUTE:"Mở tranh chấp", RESUME:"Kết thúc tranh chấp, tiếp tục giao dịch", CANCEL:"Giải quyết tranh chấp bằng cách hủy và hoàn tiền" };
 const titles = { overview:"Tổng quan vận hành", listings:"Kiểm duyệt tin đăng", reports:"Báo cáo vi phạm", transactions:"Giao dịch marketplace" };
 const failure = (e:any) => e?.response?.data?.message || e?.response?.data?.detail || e?.message || "Không thể thực hiện. Hãy thử lại.";
 const stamp = (value:string) => value ? new Date(value).toLocaleString("vi-VN") : "—";
@@ -38,7 +39,7 @@ export default function MarketplaceOperationsPage({ view = "overview" }: { view?
   const submit=async(event:React.FormEvent)=>{
     event.preventDefault(); if(!decision)return;setBusy(true);setError("");setSuccess("");
     const {row,action}=decision;
-    const path=view==="listings" ? "listings/"+row.publicId+"/moderate" : view==="reports" ? "reports/"+row.id+"/resolve" : "transactions/"+row.publicId+(action==="RESUME"?"/resume":"/dispute");
+    const path=view==="listings" ? "listings/"+row.publicId+"/moderate" : view==="reports" ? "reports/"+row.id+"/resolve" : "transactions/"+row.publicId+(action==="DISPUTE"?"/dispute":"/resolve-dispute");
     try { await apiClient.post("/manager/marketplace/"+path,{action,reason,note});setDecision(null);setSelected(null);setSuccess("Đã lưu kết quả xử lý và nhật ký.");await load(); }
     catch(e){setError(failure(e));}finally{setBusy(false);}
   };
@@ -61,11 +62,12 @@ export default function MarketplaceOperationsPage({ view = "overview" }: { view?
         {(view === "listings" ? row.publicId : row.listingPublicId) && (row.listingStatus || row.status) === "PUBLISHED" && <Link className={button} to={`/listing/${view === "listings" ? row.publicId : row.listingPublicId}`} target="_blank" rel="noopener noreferrer">Mở tin xe</Link>}
         {view==="reports"&&<Link className={button} to={base+"/listings"}>Mở danh sách tin</Link>}
         {view==="listings"&&(own(row)?<span className="self-center text-xs text-amber-700">Tin của bạn cần nhân sự khác duyệt</span>:(row.status==="PENDING_REVIEW"?["APPROVE","REQUEST_EDIT","REJECT"]:row.status==="PUBLISHED"?["HIDE"]:row.status==="SUSPENDED"?["RESTORE"]:[]).map(action=><button key={action} className={button} onClick={()=>begin(row,action)}>{actions[action]}</button>))}
-        {view==="reports"&&row.status==="OPEN"&&["DISMISS",...(row.listingStatus==="PUBLISHED"?["HIDE"]:[])].map(action=><button key={action} className={button} onClick={()=>begin(row,action)}>{actions[action]}</button>)}
-        {view==="transactions"&&row.status==="DISPUTED"&&String(row.buyerId)!==String(user?.id)&&!own(row)&&<button className={button} onClick={()=>begin(row,"RESUME")}>Ghi kết quả & tiếp tục giao dịch</button>}
+        {view==="reports"&&row.status==="OPEN"&&!own(row)&&String(row.reporterId)!==String(user?.id)&&["DISMISS",row.listingStatus==="PUBLISHED"?"HIDE":"ACKNOWLEDGE"].map(action=><button key={action} className={button} onClick={()=>begin(row,action)}>{actions[action]}</button>)}
+        {view==="transactions"&&row.status==="DISPUTED"&&String(row.buyerId)!==String(user?.id)&&!own(row)&&<><button className={button} onClick={()=>begin(row,"RESUME")}>Ghi kết quả và tiếp tục</button>
+          <button className={button} onClick={()=>begin(row,"CANCEL")}>Hủy và xử lý hoàn tiền</button></>}
         {view==="transactions"&&!["COMPLETED","CANCELLED","REFUNDED","DISPUTED"].includes(row.status)&&String(row.buyerId)!==String(user?.id)&&!own(row)&&<button className={button} onClick={()=>begin(row,"DISPUTE")}>Mở tranh chấp</button>}
       </div>
-      {selected===row&&<div className="mt-4 border-t pt-4">{view==="listings"?<ListingModerationDetail publicId={row.publicId} categoryName={row.categoryName} sellerUsername={row.sellerUsername} images={row.images} />:<div className="space-y-3">{(JSON.parse(row.history||"[]")||[]).map((event:Row,index:number)=><p key={index} className="rounded-lg bg-slate-50 p-3 text-sm"><b>{labels[event.status]||event.status}</b> · {event.actor||"Hệ thống"} · {stamp(event.createdAt)}<br/>{event.note}</p>)}</div>}</div>}
+      {selected===row&&<div className="mt-4 border-t pt-4">{view==="listings"?<ListingModerationDetail publicId={row.publicId} categoryName={row.categoryName} sellerUsername={row.sellerUsername} images={row.images} />:<StaffTradeDetails key={row.publicId} id={row.publicId} />}</div>}
     </article>)}
     {visibleLimit < visible.length && <button className={button} onClick={() => setVisibleLimit(limit => limit + LISTING_BATCH)}>Xem thêm ({visibleLimit}/{visible.length})</button>}
     </div>}</>}

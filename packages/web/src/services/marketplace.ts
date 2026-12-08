@@ -155,6 +155,8 @@ export const marketplaceAPI = {
     (await apiClient.get<Array<Record<string, unknown>>>("/marketplace/transactions/mine")).data,
   tradeDetail: async (transactionId: string, signal?: AbortSignal) =>
     (await apiClient.get<MarketplaceTradeDetail>(`/marketplace/transactions/${transactionId}`, { signal })).data,
+  downloadTradeEvidence: async (transactionId: string, evidenceId: string) =>
+    (await apiClient.get<Blob>(`/marketplace/transactions/${transactionId}/evidence/${evidenceId}`, { responseType: "blob" })).data,
   requestTradeCancellation: async (transactionId: string, note: string) =>
     (await apiClient.post<MarketplaceTradeDetail>(`/marketplace/transactions/${transactionId}/cancellation/request`, { note })).data,
   respondToTradeCancellation: async (transactionId: string, action: "approve" | "reject" | "withdraw") =>

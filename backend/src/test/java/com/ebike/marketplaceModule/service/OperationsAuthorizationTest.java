@@ -27,4 +27,16 @@ class OperationsAuthorizationTest {
  @Test void managerCanOperateButCannotManageCatalog(){as("MANAGER");assertDoesNotThrow(()->context.getBean(MarketplaceOperationsController.class).overview());assertThrows(AccessDeniedException.class,()->context.getBean(MarketplaceCatalogController.class).list("brands"));}
  @Test void adminCanAccessBoth(){as("ADMIN");assertDoesNotThrow(()->context.getBean(MarketplaceOperationsController.class).overview());assertDoesNotThrow(()->context.getBean(MarketplaceCatalogController.class).list("brands"));}
  @Test void legacySupportRoleIsNotAnAdministrator(){as("SUPPORT");assertThrows(AccessDeniedException.class,()->context.getBean(MarketplaceCatalogController.class).list("brands"));}
+ @Test void onlyMarketplaceStaffCanResolveDisputes() {
+  var operations=context.getBean(MarketplaceOperationsController.class);
+  var id=java.util.UUID.randomUUID();
+  var decision=java.util.Map.of("action","CANCEL","note","Staff reviewed buyer evidence");
+  as("CUSTOMER");
+  assertThrows(AccessDeniedException.class,()->operations.resolveDispute(SecurityContextHolder.getContext().getAuthentication(),id,decision));
+  var service=context.getBean(MarketplaceOperationsService.class);
+  verifyNoInteractions(service);
+  as("MANAGER");
+  operations.resolveDispute(SecurityContextHolder.getContext().getAuthentication(),id,decision);
+  verify(service).resolveDispute("tester",id,"CANCEL","Staff reviewed buyer evidence");
+ }
 }

@@ -676,6 +676,31 @@ async function nativeInput(tree, label, value) { await act(async () => { const f
     await dispose(buyer);
   });
 
+  await test('staff can inspect a disputed sale before making an audited cancellation decision', async () => {
+    const id = 'staff-tx';
+    const prefix = '/manager/marketplace/transactions';
+    const row = { publicId: id, listingTitle: 'Xe có tranh chấp', status: 'DISPUTED', buyerId: 1, sellerId: 2 };
+    handle = async url => {
+      if (url === prefix) return [row];
+      if (url === '/marketplace/transactions/' + id) return { ...row, refunds: [], evidence: [], disputes: [
+        { publicId: 'dispute1', status: 'OPEN', description: 'Lỗi khi bàn giao' },
+      ], history: [] };
+      return {};
+    };
+    const participant = await render(StaffOperations, { token: 'staff-token', view: 'transactions', staffId: 1, onNavigate() {}, onListing() {} });
+    assert.equal(participant.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Hủy và xử lý hoàn tiền Xe có tranh chấp'), false);
+    await dispose(participant);
+    const staff = await render(StaffOperations, { token: 'staff-token', view: 'transactions', staffId: 9, onNavigate() {}, onListing() {} });
+    await action(staff, 'Xem chi tiết');
+    assert.ok(staff.root.findAllByType('Text').some(node => text(node) === 'Lỗi khi bàn giao'));
+    await press(staff, 'Hủy và xử lý hoàn tiền Xe có tranh chấp');
+    await input(staff, 'Ghi chú xử lý', 'Đã xem hồ sơ bàn giao');
+    await action(staff, 'Xác nhận');
+    assert.deepEqual(calls.find(call => call.url === prefix + '/' + id + '/resolve-dispute').body,
+      { action: 'CANCEL', reason: undefined, note: 'Đã xem hồ sơ bàn giao' });
+    await dispose(staff);
+  });
+
   await test('participant cancellation opens the refund flow only for the correct recipient', async () => {
     const base = '/marketplace/transactions/test-trade';
     const trade = { publicId: 'test-trade', transactionNumber: 'TX-42', listingTitle: 'Xe A',

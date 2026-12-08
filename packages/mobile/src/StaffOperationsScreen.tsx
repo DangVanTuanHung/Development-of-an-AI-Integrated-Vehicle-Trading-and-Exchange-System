@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { priceText, request } from "./api";
 import MediaPreview from "./MediaPreview";
+import StaffTradeDetails from "./StaffTradeDetails";
 import { Action, Choices, ErrorNotice, Input, colors, errorMessage, ui } from "./ui";
 
 export type OperationsView = "overview" | "listings" | "reports" | "transactions";
@@ -10,7 +11,7 @@ const LISTING_BATCH = 12;
 type Decision = { row: Row; action: string };
 const titles: Record<OperationsView, string> = { overview: "Tổng quan vận hành", listings: "Kiểm duyệt tin", reports: "Báo cáo tin đăng", transactions: "Giao dịch" };
 const labels: Record<string, string> = { PENDING_REVIEW: "Chờ duyệt", PUBLISHED: "Đang hiển thị", REJECTED: "Cần sửa", SUSPENDED: "Đình chỉ", RESERVED: "Đang giao dịch", SOLD: "Đã bán", EXCHANGED: "Đã trao đổi", ARCHIVED: "Đã gỡ", OPEN: "Chờ xử lý", RESOLVED: "Đã xử lý", DISMISSED: "Đã bỏ qua", DISPUTED: "Tranh chấp", COMPLETED: "Hoàn tất", CANCELLED: "Đã hủy" };
-const actionNames: Record<string, string> = { APPROVE: "Duyệt tin", REQUEST_EDIT: "Yêu cầu sửa", REJECT: "Từ chối", HIDE: "Ẩn tin", RESTORE: "Chuyển chờ duyệt", ACKNOWLEDGE: "Ghi nhận", DISMISS: "Bỏ qua", DISPUTE: "Mở tranh chấp", RESUME: "Kết thúc tranh chấp" };
+const actionNames: Record<string, string> = { APPROVE: "Duyệt tin", REQUEST_EDIT: "Yêu cầu sửa", REJECT: "Từ chối", HIDE: "Ẩn tin", RESTORE: "Chuyển chờ duyệt", ACKNOWLEDGE: "Ghi nhận", DISMISS: "Bỏ qua", DISPUTE: "Mở tranh chấp", RESUME: "Ghi kết quả và tiếp tục", CANCEL: "Hủy và xử lý hoàn tiền" };
 const reasons = [
   ["MISSING_INFORMATION", "Thiếu thông tin"], ["INVALID_IMAGE", "Ảnh không phù hợp"], ["WRONG_CATEGORY", "Sai danh mục"],
   ["DUPLICATE_LISTING", "Tin trùng"], ["UNREALISTIC_PRICE", "Giá bất thường"], ["SUSPICIOUS_CONTENT", "Nội dung đáng ngờ"],
@@ -18,10 +19,6 @@ const reasons = [
 ].map(([value, label]) => ({ value, label }));
 const value = (row: Row, key: string) => String(row[key] ?? "");
 const number = (row: Row, key: string) => Number(row[key] ?? 0);
-const history = (raw: unknown): { actor?: string; status?: string; note?: string; createdAt?: string }[] => {
-  try { const parsed: unknown = typeof raw === "string" ? JSON.parse(raw) : raw; return Array.isArray(parsed) ? parsed : []; }
-  catch { return []; }
-};
 
 export default function StaffOperationsScreen({ token, view, staffId, onNavigate, onListing }: {
   token: string; view: OperationsView; staffId?: number; onNavigate: (view: OperationsView) => void; onListing: (id: string) => void;
@@ -61,7 +58,7 @@ export default function StaffOperationsScreen({ token, view, staffId, onNavigate
     setBusy(true); setError(""); setSuccess("");
     const path = view === "listings" ? `listings/${value(row, "publicId")}/moderate`
       : view === "reports" ? `reports/${value(row, "id")}/resolve`
-      : `transactions/${value(row, "publicId")}/${action === "RESUME" ? "resume" : "dispute"}`;
+      : `transactions/${value(row, "publicId")}/${action === "DISPUTE" ? "dispute" : "resolve-dispute"}`;
     try {
       await request(`/manager/marketplace/${path}`, token, { body: { action, reason: view === "listings" && action !== "APPROVE" ? reason : undefined, note: note.trim() } });
       setDecision(null); setNote(""); setSuccess("Đã lưu kết quả xử lý."); await load();
@@ -75,7 +72,7 @@ export default function StaffOperationsScreen({ token, view, staffId, onNavigate
     if (view === "reports") return row.status === "OPEN"
       ? row.listingStatus === "PUBLISHED" ? ["HIDE", "DISMISS"] : ["ACKNOWLEDGE", "DISMISS"]
       : [];
-    if (view === "transactions") return row.status === "DISPUTED" ? ["RESUME"] : ["COMPLETED", "CANCELLED", "REFUNDED"].includes(value(row, "status")) ? [] : ["DISPUTE"];
+    if (view === "transactions") return row.status === "DISPUTED" ? ["RESUME", "CANCEL"] : ["COMPLETED", "CANCELLED", "REFUNDED"].includes(value(row, "status")) ? [] : ["DISPUTE"];
     return [];
   };
   const filtered = rows.filter(row => (!status || row.status === status) &&
@@ -111,7 +108,7 @@ export default function StaffOperationsScreen({ token, view, staffId, onNavigate
           {listingId ? <Action title="Xem tin" secondary onPress={() => onListing(listingId)} /> : null}
           {view !== "reports" ? <Action title={expanded === key ? "Thu gọn" : "Xem chi tiết"} secondary onPress={() => setExpanded(expanded === key ? "" : key)} /> : null}
           {expanded === key && view === "listings" && Array.isArray(row.images) ? <ScrollView horizontal showsHorizontalScrollIndicator={false}>{row.images.map((uri, index) => <MediaPreview key={index} uri={String(uri)} style={s.extraImage} />)}</ScrollView> : null}
-          {expanded === key && view === "transactions" ? <View>{history(row.history).map((event, index) => <Text key={index} style={ui.muted}>{labels[event.status || ""] || event.status} · {event.actor || "Hệ thống"} · {event.note || ""}</Text>)}</View> : null}
+          {expanded === key && view === "transactions" ? <StaffTradeDetails key={key} id={value(row, "publicId")} token={token} /> : null}
           <View style={ui.wrap}>{actions(row).map(action => <Pressable key={action} accessibilityRole="button" accessibilityLabel={`${actionNames[action]} ${title}`} onPress={() => { setDecision({ row, action }); setNote(""); setError(""); }} style={s.action}><Text style={s.actionText}>{actionNames[action]}</Text></Pressable>)}</View>
           {decision?.row === row ? <View style={s.decision}>
             <Text style={s.cardTitle}>{actionNames[decision.action]}</Text>
