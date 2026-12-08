@@ -10,9 +10,6 @@ import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.Map;
@@ -31,16 +28,16 @@ public class MarketplaceListingService {
     private final VehicleListingRepository listingRepository;
     private final UserRepository userRepository;
     private final JdbcTemplate jdbcTemplate;
-    private final Path storageRoot;
+    private final MarketplaceMediaStorage storage;
     private final long maxImageBytes;
 
     public MarketplaceListingService(VehicleListingRepository listingRepository, UserRepository userRepository, JdbcTemplate jdbcTemplate,
-                                     @Value("${app.marketplace.storage.root}") String storageRoot,
+                                     MarketplaceMediaStorage storage,
                                      @Value("${app.marketplace.storage.max-image-bytes}") long maxImageBytes) {
         this.listingRepository = listingRepository;
         this.userRepository = userRepository;
         this.jdbcTemplate = jdbcTemplate;
-        this.storageRoot = Path.of(storageRoot).toAbsolutePath().normalize();
+        this.storage = storage;
         this.maxImageBytes = maxImageBytes;
     }
 
@@ -257,17 +254,13 @@ public class MarketplaceListingService {
             byte[] bytes = file.getBytes();
             String checksum = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
             String objectKey = publicId + "-" + UUID.randomUUID() + extension;
-            Files.createDirectories(storageRoot);
-            Path target = storageRoot.resolve(objectKey).normalize();
-            if (!target.startsWith(storageRoot)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid image path");
-            Files.write(target, bytes, StandardOpenOption.CREATE_NEW);
             Boolean hasPrimary = jdbcTemplate.queryForObject("select exists(select 1 from marketplace.vehicle_images where listing_id=? and primary_image)", Boolean.class, listing.getId());
-            String publicUrl = "/api/v1/media/marketplace/" + objectKey;
+            String publicUrl = storage.save(objectKey, bytes, mime);
             Long imageId = jdbcTemplate.queryForObject("""
                 insert into marketplace.vehicle_images(listing_id, object_key, public_url, storage_provider, bucket, mime_type, file_size, checksum_sha256, sort_order, primary_image, moderation_status)
-                values (?, ?, ?, 'LOCAL', 'local-marketplace', ?, ?, ?,
+                values (?, ?, ?, ?, ?, ?, ?, ?,
                         (select count(*) from marketplace.vehicle_images where listing_id=?), ?, 'APPROVED') returning id
-                """, Long.class, listing.getId(), objectKey, publicUrl, mime, bytes.length, checksum, listing.getId(), !Boolean.TRUE.equals(hasPrimary));
+                """, Long.class, listing.getId(), objectKey, publicUrl, storage.provider(), storage.bucket(), mime, bytes.length, checksum, listing.getId(), !Boolean.TRUE.equals(hasPrimary));
             return Map.of("id", imageId, "url", publicUrl, "mimeType", mime, "size", bytes.length);
         } catch (ResponseStatusException ex) {
             throw ex;
