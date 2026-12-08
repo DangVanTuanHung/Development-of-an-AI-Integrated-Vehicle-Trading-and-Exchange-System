@@ -33,6 +33,9 @@ public class MarketplaceCatalogController {
   if(id!=null) {
    var existing=jdbc.queryForList("select * from "+table+" where id=? for update",id);
    if(existing.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Không tìm thấy danh mục.");
+   if("categories".equals(kind)&&!Objects.equals(existing.get(0).get("slug"),entry.slug())
+     &&Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from marketplace.vehicle_listings where category_id=? union all select 1 from marketplace.vehicle_models where category_id=?)",Boolean.class,id,id)))
+    throw new ResponseStatusException(HttpStatus.CONFLICT,"Loại xe đang được sử dụng, hãy giữ mã để bảo toàn liên kết bộ lọc.");
    if("models".equals(kind)) {
     var current=existing.get(0);
     boolean moved=!Objects.equals(((Number)current.get("brand_id")).longValue(),entry.brandId())
