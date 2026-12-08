@@ -36,6 +36,7 @@ class ListingComparisonServiceTest {
         when(item.price()).thenReturn(BigDecimal.valueOf(price)); when(item.mileageKm()).thenReturn(mileage);
         when(item.manufactureYear()).thenReturn(year); when(item.condition()).thenReturn("USED");
         when(item.transmission()).thenReturn("AUTOMATIC"); when(item.fuelType()).thenReturn("GASOLINE");
+        when(item.withoutContactDetails()).thenReturn(item);
         when(listings.detail(id)).thenReturn(item);
         when(valuations.estimate(id)).thenReturn(new ListingValuationService.Valuation("INSUFFICIENT_DATA",
             null, null, "LOW", "Chưa đủ dữ liệu", "EXTERNAL_ASKING_PRICES", null, 0, null, List.of()));
