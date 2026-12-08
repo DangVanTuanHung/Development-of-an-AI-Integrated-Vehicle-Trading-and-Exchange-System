@@ -6,6 +6,7 @@ import { vehicleCategories, type VehicleCategoryKey } from "../../shared-code/sr
 import { emptyMarketplaceFilters, filterMarketplaceListings, invalidMarketplacePrice, marketplaceProvinceOptions, marketplaceSortOptions, readMarketplaceFilters, type MarketplaceFilters } from "../../shared-code/src/utils/marketplaceListingFilters";
 import Icon from "./Icon";
 import SavedSearches from "./SavedSearches";
+import RecentViews from "./RecentViews";
 import { Choices, ErrorNotice, Input } from "./ui";
 
 const conditions: Record<string, string> = { NEW: "Mới", LIKE_NEW: "Như mới", USED: "Đã sử dụng", RESTORED: "Đã phục hồi", DAMAGED: "Cần sửa chữa" };
@@ -84,6 +85,7 @@ export default function HomeScreen(props: Props) {
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator style={s.categoryRail} contentContainerStyle={{ padding: 10 }}>{vehicleCategories.map(({ key, label }) => <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: applied.category === key }} style={[s.vehicleCategory, applied.category === key && { backgroundColor: "#f0e7ff" }]} onPress={() => { const next: MarketplaceFilters = { ...draft, category: applied.category === key ? "" : key }; setDraft(next); apply(next); }}><Image source={{ uri: mediaUrl(`/images/vehicle-categories-motionx/${key}.webp`) }} style={s.categoryImage} resizeMode="contain" /><Text style={s.categoryName}>{label}</Text></Pressable>)}</ScrollView>
       </View>
+      {props.token ? <RecentViews key={"recent-" + (props.profile?.userId || props.token)} token={props.token} onDetail={props.onDetail} /> : null}
       {props.token ? <SavedSearches key={props.profile?.userId || props.token} token={props.token} filters={applied} categories={props.categories} provinces={provinces} onOpen={props.onOpen} /> : null}
       <View style={s.results}><Text style={s.marketplace}>MARKETPLACE</Text><Text style={s.sectionTitle}>Phương tiện đang được quan tâm</Text><View style={s.resultActions}><Pressable onPress={() => props.onOpen("/compare-listings", "So sánh xe")} style={s.compareButton}><Text style={s.compareLabel}>So sánh phương tiện{props.comparison.length ? ` (${props.comparison.length})` : ""}</Text></Pressable><Text style={s.count}>{visible.length} tin đăng</Text></View>
         {hasFilters ? <Pressable onPress={clearFilters}><Text style={s.clearFilters}>Xóa bộ lọc</Text></Pressable> : null}<ErrorNotice text={props.error} />
