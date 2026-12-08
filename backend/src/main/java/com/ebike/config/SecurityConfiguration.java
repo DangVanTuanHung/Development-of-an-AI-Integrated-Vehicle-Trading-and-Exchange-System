@@ -78,6 +78,7 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.POST, "/marketplace/listings/*/publish", "/marketplace/listings/*/edit", "/marketplace/listings/*/withdraw", "/marketplace/listings/*/remove-image").authenticated()
                 .requestMatchers(HttpMethod.POST, "/marketplace/listings/*/favorite", "/marketplace/listings/*/report").authenticated()
                 .requestMatchers(HttpMethod.POST, "/marketplace/advisor/draft", "/marketplace/advisor/analyze-media").authenticated()
+                .requestMatchers("/marketplace/viewing-requests", "/marketplace/viewing-requests/**", "/marketplace/appointment-proposals/**", "/marketplace/viewing-appointments").authenticated()
                 .requestMatchers(HttpMethod.GET, "/marketplace/appointments/mine").authenticated()
                 .requestMatchers(HttpMethod.POST, "/marketplace/listings/*/appointments").authenticated()
                 .requestMatchers(HttpMethod.PATCH, "/marketplace/appointments/*").authenticated()
