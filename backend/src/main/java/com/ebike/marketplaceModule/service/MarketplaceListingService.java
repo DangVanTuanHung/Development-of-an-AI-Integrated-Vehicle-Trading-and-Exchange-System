@@ -213,7 +213,8 @@ public class MarketplaceListingService {
         User user = userRepository.findByUsername(username)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
         List<Long> ids = jdbcTemplate.queryForList("select listing_id from marketplace.listing_favorites where user_id=? order by created_at desc", Long.class, user.getId());
-        return ids.stream().map(listingRepository::findById).flatMap(java.util.Optional::stream).map(this::toResponse).toList();
+        return ids.stream().map(listingRepository::findById).flatMap(java.util.Optional::stream)
+            .map(this::toResponse).map(ListingResponse::withoutContactDetails).toList();
     }
 
     @Transactional(readOnly = true)
