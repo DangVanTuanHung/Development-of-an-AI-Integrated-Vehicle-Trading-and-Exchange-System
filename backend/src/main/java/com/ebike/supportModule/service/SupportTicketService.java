@@ -80,11 +80,14 @@ public class SupportTicketService {
         return repository.findByUserIdOrderByCreatedAtDesc(user.getId()).stream().map(t -> map(t, true)).toList();
     }
 
-    public List<SupportTicketResponse> all(String status, String search) {
-        return repository.findAllByOrderByCreatedAtDesc().stream()
-            .filter(t -> status == null || status.isBlank() || t.getStatus().equalsIgnoreCase(status))
-            .filter(t -> search == null || search.isBlank() || (t.getTicketCode() + " " + t.getRequesterName() + " " + t.getRequesterEmail() + " " + t.getSubject()).toLowerCase().contains(search.toLowerCase()))
-            .map(t -> map(t, false)).toList();
+    @Transactional(readOnly = true)
+    public List<SupportTicketResponse> all(String status, String priority, String search) {
+        String queueStatus = status == null ? "" : status.trim().toUpperCase(java.util.Locale.ROOT);
+        String queuePriority = priority == null ? "" : priority.trim().toUpperCase(java.util.Locale.ROOT);
+        String keywords = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT);
+        return repository.findQueue(queueStatus, queuePriority, keywords).stream()
+            .map(ticket -> map(ticket, false))
+            .toList();
     }
 
     @Transactional
