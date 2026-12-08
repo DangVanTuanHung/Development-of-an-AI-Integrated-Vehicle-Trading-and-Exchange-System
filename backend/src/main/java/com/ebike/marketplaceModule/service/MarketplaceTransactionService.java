@@ -42,6 +42,8 @@ public class MarketplaceTransactionService {
                 t.buyer_id as "buyerId", t.seller_id as "sellerId", b.username as "buyerName", s.username as "sellerName",
                 t.agreed_price as "agreedPrice", t.exchange_value as "exchangeValue", t.payable_amount as "payableAmount",
                 t.deposit_amount as "depositAmount", t.status, t.created_at as "createdAt",
+                case when t.exchange_value > t.agreed_price then t.seller_id else t.buyer_id end as "payerId",
+                case when t.exchange_value > t.agreed_price then t.buyer_id else t.seller_id end as "payeeId",
                 p.public_id as "paymentPublicId", p.status as "paymentStatus", p.provider as "paymentProvider",
                 p.payment_stage as "paymentStage", p.payment_reference as "paymentReference", p.amount as "paymentAmount",
                 t.handover_revision as "handoverRevision", t.handover_at as "handoverAt",
@@ -56,7 +58,8 @@ public class MarketplaceTransactionService {
             left join lateral (
                 select public_id, status, provider, payment_stage, payment_reference, amount
                 from marketplace_payment.payments
-                where transaction_id=t.id and status not in ('CANCELLED','FAILED','EXPIRED')
+                where transaction_id=t.id and status not in ('CANCELLED','FAILED')
+                    and (status <> 'PENDING' or expires_at > now())
                 order by created_at desc, id desc limit 1
             ) p on true
             where t.buyer_id=? or t.seller_id=?
