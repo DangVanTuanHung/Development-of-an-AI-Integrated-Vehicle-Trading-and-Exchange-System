@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { CheckCircle2, Clock3, Headphones, RefreshCw, Search, ShieldAlert, UserRoundCheck } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import { supportAPI } from "@ebike/shared-code/api";
@@ -39,6 +39,7 @@ export default function SupportConsolePage() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState(new URLSearchParams(location.search).get("status") ?? "");
   const notifiedTicket = Number(new URLSearchParams(location.search).get("ticket"));
+  const openedNotification = useRef(0);
   const [priorityFilter, setPriorityFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -51,7 +52,8 @@ export default function SupportConsolePage() {
       const tickets = await supportAPI.adminList(scope);
       setItems(tickets);
       const requestedId = notifiedTicket;
-      const next = tickets.find((ticket) => ticket.id === requestedId) ?? tickets.find((ticket) => ticket.id === selectedId) ?? tickets[0] ?? null;
+      const next = tickets.find((ticket) => ticket.id === requestedId && openedNotification.current !== requestedId) ?? tickets.find((ticket) => ticket.id === selectedId) ?? tickets[0] ?? null;
+      if (next && next.id === notifiedTicket) openedNotification.current = notifiedTicket;
       setSelectedId(next?.id ?? null);
       setDraft(next ? draftFor(next) : null);
       setError("");
@@ -65,7 +67,10 @@ export default function SupportConsolePage() {
   useEffect(() => { void load(); }, [scope]);
   useEffect(() => { setFilter(new URLSearchParams(location.search).get("status") ?? ""); }, [location.search]);
   useEffect(() => {
+    if (!notifiedTicket) { openedNotification.current = 0; return; }
+    if (openedNotification.current === notifiedTicket) return;
     const item = items.find(ticket => ticket.id === notifiedTicket);
+    if (item) openedNotification.current = notifiedTicket;
     if (item && selectedId !== item.id) {
       setSelectedId(item.id);
       setDraft(draftFor(item));
