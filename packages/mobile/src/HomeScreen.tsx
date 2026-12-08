@@ -1,25 +1,53 @@
-import { type ComponentRef, useRef, useState } from "react";
+import { type ComponentRef, useMemo, useRef, useState } from "react";
 import { Image, ImageBackground, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Category, Listing, mediaUrl, priceText, type Profile } from "./api";
+import { type Brand, Category, Listing, mediaUrl, priceText, type Profile } from "./api";
+import { vehicleCategories, type VehicleCategoryKey } from "../../shared-code/src/utils/marketplaceVehicleCategories";
+import { emptyMarketplaceFilters, filterMarketplaceListings, invalidMarketplacePrice, marketplaceProvinceOptions, marketplaceSortOptions, readMarketplaceFilters, type MarketplaceFilters } from "../../shared-code/src/utils/marketplaceListingFilters";
 import Icon from "./Icon";
-import { ErrorNotice } from "./ui";
+import { Choices, ErrorNotice, Input } from "./ui";
 
-const vehicleTypes = [
-  ["oto", "Ô tô"], ["oto-dien", "Ô tô điện"], ["xe-may", "Xe máy"], ["xe-may-dien", "Xe máy điện"], ["xe-dap-dien", "Xe đạp điện"], ["xe-tai", "Xe tải, xe ben"], ["xe-dap", "Xe đạp"], ["phuong-tien-khac", "Phương tiện khác"], ["phu-tung-xe", "Phụ tùng xe"],
-];
 const conditions: Record<string, string> = { NEW: "Mới", LIKE_NEW: "Như mới", USED: "Đã sử dụng", RESTORED: "Đã phục hồi", DAMAGED: "Cần sửa chữa" };
-const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase().trim();
-type Props = { profile?: Profile | null; listings: Listing[]; categories: Category[]; favorites: Set<string>; comparison: Listing[]; refreshing: boolean; error: string; onRefresh: () => void; onFavorite: (id: string) => void; onCompare: (item: Listing) => void; onDetail: (id: string) => void; onOpen: (path: string, title: string) => void; onMenu: () => void };
+type Props = { brands?: Brand[]; initialSearch?: string; profile?: Profile | null; listings: Listing[]; categories: Category[]; favorites: Set<string>; comparison: Listing[]; refreshing: boolean; error: string; onRefresh: () => void; onFavorite: (id: string) => void; onCompare: (item: Listing) => void; onDetail: (id: string) => void; onOpen: (path: string, title: string) => void; onMenu: () => void };
 export default function HomeScreen(props: Props) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null); const input = useRef<ComponentRef<typeof TextInput>>(null); const searchY = useRef(0);
-  const [keyword, setKeyword] = useState(""); const [province, setProvince] = useState(""); const [category, setCategory] = useState("");
-  const [applied, setApplied] = useState({ keyword: "", province: "", category: "" }); const [picker, setPicker] = useState<"province" | "category" | null>(null);
+  const [applied, setApplied] = useState(() => readMarketplaceFilters(props.initialSearch || ""));
+  const [draft, setDraft] = useState(applied);
+  const [filterError, setFilterError] = useState("");
+  const [advanced, setAdvanced] = useState(Boolean(applied.brandId || applied.minPrice || applied.maxPrice || applied.sort !== "newest"));
+  const [picker, setPicker] = useState<"province" | "category" | "brand" | null>(null);
   const { width } = useWindowDimensions();
-  const visible = props.listings.filter(item => (!applied.keyword || normalize(`${item.title} ${item.description} ${item.province}`).includes(normalize(applied.keyword))) && (!applied.province || item.province === applied.province) && (!applied.category || props.categories.find(kind => kind.id === item.categoryId)?.slug === applied.category || applied.category === "xe-tai" && props.categories.find(kind => kind.id === item.categoryId)?.slug === "xe-thuong-mai"));
-  const search = () => { setApplied({ keyword, province, category }); scroll.current?.scrollTo({ y: searchY.current, animated: true }); };
+  const visible = useMemo(() => filterMarketplaceListings(props.listings, props.categories, applied), [props.listings, props.categories, applied]);
+  const provinces = useMemo(() => marketplaceProvinceOptions(props.listings), [props.listings]);
+  const brands = useMemo(() => {
+    const choices = new Map((props.brands || []).map(item => [String(item.id), item.name]));
+    for (const item of props.listings) if (item.brandId && item.brandName && !choices.has(String(item.brandId))) {
+      choices.set(String(item.brandId), item.brandName);
+    }
+    return [...choices].map(([value, label]) => ({ value, label })).sort((left, right) => left.label.localeCompare(right.label, "vi"));
+  }, [props.brands, props.listings]);
+  const apply = (filters: MarketplaceFilters) => {
+    if (invalidMarketplacePrice(filters)) {
+      setFilterError("Nhập khoảng giá hợp lệ theo đồng Việt Nam.");
+      return;
+    }
+    setFilterError("");
+    setApplied(filters);
+    scroll.current?.scrollTo({ y: searchY.current, animated: true });
+  };
+  const search = () => apply(draft);
+  const change = (value: Partial<MarketplaceFilters>) => setDraft(current => ({ ...current, ...value }));
+  const clearFilters = () => { setDraft(emptyMarketplaceFilters); apply(emptyMarketplaceFilters); };
   const focusSearch = () => { scroll.current?.scrollTo({ y: searchY.current, animated: true }); input.current?.focus(); };
-  const pickerOptions = picker === "province" ? [...new Set(props.listings.map(item => item.province))].sort().map(value => [value, value]) : vehicleTypes;
+  const pickerOptions = picker === "province" ? provinces
+    : picker === "brand" ? brands : vehicleCategories.map(item => ({ value: item.key, label: item.label }));
+  const select = (value: string) => {
+    if (picker === "province") change({ province: value });
+    if (picker === "category") change({ category: value as VehicleCategoryKey | "" });
+    if (picker === "brand") change({ brandId: value });
+    setPicker(null);
+  };
+  const hasFilters = Object.keys(emptyMarketplaceFilters).some(key => applied[key as keyof MarketplaceFilters] !== emptyMarketplaceFilters[key as keyof MarketplaceFilters]);
   return <View style={s.screen}>
     <View style={s.headerSpace}><LinearGradient colors={["#28235f", "#7224cf", "#8e1b99"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.header}>
       <Pressable accessibilityLabel="Trang chủ MOTIONX" style={s.logo} onPress={() => scroll.current?.scrollTo({ y: 0, animated: true })}><LinearGradient colors={["#8234f8", "#ed3b98"]} style={s.logoMark}><Text style={s.logoLetter}>M</Text></LinearGradient><Text style={s.logoText}>MOTIONX</Text></Pressable>
@@ -37,14 +65,26 @@ export default function HomeScreen(props: Props) {
         </View>
       </ImageBackground>
       <View onLayout={event => { searchY.current = Math.max(0, event.nativeEvent.layout.y - 10); }} style={s.discovery}>
-        <View style={s.searchCard}><View style={s.keyword}><Icon name="search-outline" color="#24133d" size={25} /><TextInput ref={input} accessibilityLabel="Tìm xe cộ" value={keyword} onChangeText={setKeyword} onSubmitEditing={search} returnKeyType="search" placeholder="Tìm xe cộ..." placeholderTextColor="#9a969d" style={s.searchInput} /></View>
-          <View style={s.filters}><Pressable style={s.filter} onPress={() => setPicker("province")}><Icon name="location-outline" size={17} /><Text style={s.filterText} numberOfLines={1}>{province || "Chọn khu vực"}</Text><Icon name="chevron-down" size={15} /></Pressable><Pressable style={s.filter} onPress={() => setPicker("category")}><Icon name="car-outline" size={17} /><Text style={s.filterText} numberOfLines={1}>{vehicleTypes.find(item => item[0] === category)?.[1] || "Tất cả xe cộ"}</Text><Icon name="chevron-down" size={15} /></Pressable></View>
+        <View style={s.searchCard}><View style={s.keyword}><Icon name="search-outline" color="#24133d" size={25} /><TextInput ref={input} accessibilityLabel="Tìm xe cộ" value={draft.keyword} maxLength={200} onChangeText={value => change({ keyword: value })} onSubmitEditing={search} returnKeyType="search" placeholder="Tìm xe cộ..." placeholderTextColor="#9a969d" style={s.searchInput} /></View>
+          <View style={s.filters}><Pressable style={s.filter} onPress={() => setPicker("province")}><Icon name="location-outline" size={17} /><Text style={s.filterText} numberOfLines={1}>{provinces.find(item => item.value === draft.province)?.label || "Chọn khu vực"}</Text><Icon name="chevron-down" size={15} /></Pressable><Pressable style={s.filter} onPress={() => setPicker("category")}><Icon name="car-outline" size={17} /><Text style={s.filterText} numberOfLines={1}>{vehicleCategories.find(item => item.key === draft.category)?.label || "Tất cả xe cộ"}</Text><Icon name="chevron-down" size={15} /></Pressable></View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Bộ lọc nâng cao" accessibilityState={{ expanded: advanced }} onPress={() => setAdvanced(value => !value)} style={s.filter}>
+            <Icon name="options-outline" size={17} /><Text style={s.filterText}>Bộ lọc nâng cao</Text>
+          </Pressable>
+          {advanced && <View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Chọn hãng xe" style={s.filter} onPress={() => setPicker("brand")}>
+              <Text style={s.filterText}>{brands.find(item => item.value === draft.brandId)?.label || "Chọn hãng xe"}</Text><Icon name="chevron-down" size={15} />
+            </Pressable>
+            <Input label="Giá từ (₫)" keyboardType="number-pad" value={draft.minPrice} maxLength={15} onChangeText={value => change({ minPrice: value })} />
+            <Input label="Giá đến (₫)" keyboardType="number-pad" value={draft.maxPrice} maxLength={15} onChangeText={value => change({ maxPrice: value })} />
+            <Choices label="Sắp xếp xe" value={draft.sort} onChange={value => change({ sort: value as MarketplaceFilters["sort"] })} options={[...marketplaceSortOptions]} />
+          </View>}
+          <ErrorNotice text={filterError} />
           <Pressable accessibilityRole="button" onPress={search}><LinearGradient colors={["#7c3aed", "#c92bea"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.searchButton}><Text style={s.searchButtonText}>Tìm xe</Text><Icon name="arrow-forward" color="white" size={21} /></LinearGradient></Pressable>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator style={s.categoryRail} contentContainerStyle={{ padding: 10 }}>{vehicleTypes.map(([key, label]) => <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: applied.category === key }} style={[s.vehicleCategory, applied.category === key && { backgroundColor: "#f0e7ff" }]} onPress={() => { const next = applied.category === key ? "" : key; setCategory(next); setApplied({ keyword, province, category: next }); }}><Image source={{ uri: mediaUrl(`/images/vehicle-categories-motionx/${key}.webp`) }} style={s.categoryImage} resizeMode="contain" /><Text style={s.categoryName}>{label}</Text></Pressable>)}</ScrollView>
+        <ScrollView horizontal showsHorizontalScrollIndicator style={s.categoryRail} contentContainerStyle={{ padding: 10 }}>{vehicleCategories.map(({ key, label }) => <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: applied.category === key }} style={[s.vehicleCategory, applied.category === key && { backgroundColor: "#f0e7ff" }]} onPress={() => { const next: MarketplaceFilters = { ...draft, category: applied.category === key ? "" : key }; setDraft(next); apply(next); }}><Image source={{ uri: mediaUrl(`/images/vehicle-categories-motionx/${key}.webp`) }} style={s.categoryImage} resizeMode="contain" /><Text style={s.categoryName}>{label}</Text></Pressable>)}</ScrollView>
       </View>
       <View style={s.results}><Text style={s.marketplace}>MARKETPLACE</Text><Text style={s.sectionTitle}>Phương tiện đang được quan tâm</Text><View style={s.resultActions}><Pressable onPress={() => props.onOpen("/compare-listings", "So sánh xe")} style={s.compareButton}><Text style={s.compareLabel}>So sánh phương tiện{props.comparison.length ? ` (${props.comparison.length})` : ""}</Text></Pressable><Text style={s.count}>{visible.length} tin đăng</Text></View>
-        {applied.keyword || applied.province || applied.category ? <Pressable onPress={() => { setKeyword(""); setProvince(""); setCategory(""); setApplied({ keyword: "", province: "", category: "" }); }}><Text style={s.clearFilters}>Xóa bộ lọc</Text></Pressable> : null}<ErrorNotice text={props.error} />
+        {hasFilters ? <Pressable onPress={clearFilters}><Text style={s.clearFilters}>Xóa bộ lọc</Text></Pressable> : null}<ErrorNotice text={props.error} />
         {visible.map(item => <View key={item.publicId} style={s.listing}><View style={s.imageArea}><Pressable onPress={() => props.onDetail(item.publicId)} accessibilityLabel={`Xem ${item.title}`}><Image source={{ uri: mediaUrl(item.imageUrl) }} style={s.vehicleImage} resizeMode="contain" /></Pressable><View style={s.condition}><Text style={s.conditionText}>{conditions[item.condition] || item.condition}</Text></View><Pressable accessibilityLabel={`Yêu thích ${item.title}`} onPress={() => props.onFavorite(item.publicId)} style={s.favorite}><Icon name={props.favorites.has(item.publicId) ? "heart" : "heart-outline"} size={24} color="#7c3aed" /></Pressable><Pressable accessibilityLabel={`So sánh ${item.title}`} style={[s.addCompare, props.comparison.some(value => value.publicId === item.publicId) && { backgroundColor: "#ede5fc" }]} onPress={() => props.onCompare(item)}><Icon name="git-compare-outline" size={17} /><Text style={s.addCompareText}>{props.comparison.some(value => value.publicId === item.publicId) ? "Đã chọn" : "So sánh"}</Text></Pressable></View>
           <Pressable style={s.listingBody} onPress={() => props.onDetail(item.publicId)}><View style={s.location}><Icon name="location-outline" color="#8b8196" size={15} /><Text style={s.locationText}>{[item.district, item.province].filter(Boolean).join(", ")}</Text></View><Text style={s.listingTitle}>{item.title}</Text><Text style={s.price}>{priceText(item.price)}</Text><Text style={s.specs}>{[item.manufactureYear ? `Đời ${item.manufactureYear}` : "", item.mileageKm != null ? `${item.mileageKm.toLocaleString("vi-VN")} km` : ""].filter(Boolean).join(" · ")}</Text><View style={s.seller}><Text style={s.sellerText}>Đăng bởi <Text style={{ color: "#6d28d9", fontWeight: "700" }}>{item.sellerName}</Text></Text><View style={s.arrow}><Icon name="arrow-up-outline" color="white" size={19} /></View></View></Pressable>
         </View>)}{!visible.length && !props.error ? <Text style={s.count}>Không có xe phù hợp. Hãy thử bộ lọc khác.</Text> : null}
@@ -52,7 +92,7 @@ export default function HomeScreen(props: Props) {
       </View>
     </ScrollView>
     <Pressable accessibilityRole="button" accessibilityLabel="Trợ lý AI" style={s.floatingAI} onPress={() => props.onOpen("/chatbot", "Trợ lý AI")}><LinearGradient colors={["#6d28d9", "#c026d3"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.aiGradient}><Icon name="sparkles" color="white" size={22} /><Text style={s.aiLabel}>Hỏi AI</Text><View style={s.onlineDot} /></LinearGradient></Pressable>
-    <Modal visible={!!picker} transparent animationType="slide" onRequestClose={() => setPicker(null)}><View style={s.modalBackdrop}><View style={s.picker}><Text style={s.pickerTitle}>{picker === "province" ? "Chọn khu vực" : "Chọn loại xe"}</Text><ScrollView><Pressable style={s.pickerRow} onPress={() => { picker === "province" ? setProvince("") : setCategory(""); setPicker(null); }}><Text>Tất cả</Text></Pressable>{pickerOptions.map(([value, label]) => <Pressable key={value} style={s.pickerRow} onPress={() => { picker === "province" ? setProvince(value) : setCategory(value); setPicker(null); }}><Text style={s.filterText}>{label}</Text></Pressable>)}</ScrollView><Pressable style={s.pickerRow} onPress={() => setPicker(null)}><Text style={s.compareLabel}>Đóng</Text></Pressable></View></View></Modal>
+    <Modal visible={!!picker} transparent animationType="slide" onRequestClose={() => setPicker(null)}><View style={s.modalBackdrop}><View style={s.picker}><Text style={s.pickerTitle}>{picker === "province" ? "Chọn khu vực" : picker === "brand" ? "Chọn hãng xe" : "Chọn loại xe"}</Text><ScrollView><Pressable style={s.pickerRow} onPress={() => select("")}><Text>Tất cả</Text></Pressable>{pickerOptions.map(({ value, label }) => <Pressable key={value} style={s.pickerRow} onPress={() => select(value)}><Text style={s.filterText}>{label}</Text></Pressable>)}</ScrollView><Pressable style={s.pickerRow} onPress={() => setPicker(null)}><Text style={s.compareLabel}>Đóng</Text></Pressable></View></View></Modal>
   </View>;
 }
 const s = StyleSheet.create({

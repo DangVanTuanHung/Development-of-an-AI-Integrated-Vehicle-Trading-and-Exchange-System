@@ -18,11 +18,13 @@ export type Listing = {
   condition: string; status: string; imageUrl?: string; images?: string[];
   manufactureYear?: number; mileageKm?: number; exchangeAllowed?: boolean;
   brandId?: number | null; categoryId: number; modelId?: number | null;
+  brandName?: string | null; modelName?: string | null;
   listingType?: string; negotiable?: boolean; registrationYear?: number;
   exteriorColor?: string; fuelType?: string; transmission?: string; engineCapacityCc?: number;
   rangeKm?: number; seats?: number; ownersCount?: number; origin?: string; addressText?: string;
 };
 export type Category = { id: number; name: string; slug: string };
+export type Brand = { id: number; name: string; slug: string };
 export type Conversation = { publicId: string; listingPublicId?: string; listingTitle: string; listingImageUrl?: string; listingPrice?: number; otherName: string; otherAvatarUrl?: string; otherPhone?: string; lastMessage?: string; lastMessageAt?: string; unreadCount: number };
 export type Message = { publicId: string; senderId: number; senderName: string; content?: string; messageType: string; attachmentUrl?: string; fileName?: string; mimeType?: string; latitude?: string | number; longitude?: string | number; read?: boolean; createdAt: string };
 export type Profile = { userId: number; username: string; firstName?: string; lastName?: string; email: string; phoneNumber?: string; avatarUrl?: string | null; verified?: boolean; roles: string[] };
