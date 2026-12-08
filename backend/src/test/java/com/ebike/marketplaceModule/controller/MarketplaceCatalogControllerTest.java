@@ -26,4 +26,19 @@ class MarketplaceCatalogControllerTest {
   assertEquals(404,assertThrows(ResponseStatusException.class,()->controller.list("users;drop table users")).getStatusCode().value());
   verifyNoInteractions(db);
  }
-}
+ @Test void duplicateSlugsProduceConflictWithoutAnAuditSuccess(){
+  when(db.queryForObject("insert into marketplace.vehicle_brands(name,slug,active) values (?,?,?) returning id",Long.class,"Honda","honda",true))
+   .thenThrow(new org.springframework.dao.DuplicateKeyException("duplicate"));
+  var entry=new MarketplaceCatalogController.Entry(null,"Honda","honda",true,null,null);
+  assertEquals(409,assertThrows(ResponseStatusException.class,()->controller.save(auth,"brands",entry)).getStatusCode().value());
+  verifyNoInteractions(audit);
+ }
+ @Test void referencedModelsCannotMoveToAnotherBrand(){
+  when(db.queryForList("select * from marketplace.vehicle_models where id=? for update",7L))
+   .thenReturn(List.of(Map.of("brand_id",1L,"category_id",2L)));
+  when(db.queryForObject("select exists(select 1 from marketplace.vehicle_listings where model_id=?)",Boolean.class,7L)).thenReturn(true);
+  var entry=new MarketplaceCatalogController.Entry(7L,"Model","model",true,3L,2L);
+  assertEquals(409,assertThrows(ResponseStatusException.class,()->controller.save(auth,"models",entry)).getStatusCode().value());
+  verifyNoInteractions(audit);
+  verify(db,never()).update(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.any(Object[].class));
+ }}
