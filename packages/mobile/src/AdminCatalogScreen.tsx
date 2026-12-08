@@ -14,6 +14,8 @@ const slugify = (name: string) => name.normalize("NFD").replace(/[\u0300-\u036f]
 export default function AdminCatalogScreen({ token }: { token: string }) {
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState("");
+  const [brandFilter, setBrandFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
   const [kind, setKind] = useState<Kind>("categories");
   const [rows, setRows] = useState<Entry[]>([]);
   const [brands, setBrands] = useState<Entry[]>([]);
@@ -54,12 +56,15 @@ export default function AdminCatalogScreen({ token }: { token: string }) {
       if (mounted.current && captured === version.current) { setForm(null); await load(); }
     } catch (cause) { if (mounted.current && captured === version.current) setError(errorMessage(cause)); } finally { saveLock.current = false; if (mounted.current) setBusy(false); }
   };
-  const visible = filterVehicleCatalog(rows, keyword, status);
+  const visible = filterVehicleCatalog(rows, keyword, status, kind === "models" ? brandFilter : "", kind === "models" ? categoryFilter : "");
   return <ScrollView contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />} keyboardShouldPersistTaps="handled">
     <Text style={ui.title}>Danh mục phương tiện</Text><Text style={ui.muted}>Quản lý loại xe, hãng và dòng xe dùng chung với web.</Text>
     <Choices value={kind} options={kinds} onChange={value => { if (!saveLock.current) setKind(value as Kind); }} />
     <Input label="Tìm tên hoặc mã danh mục" value={keyword} onChangeText={setKeyword} maxLength={120} />
     <Choices label="Trạng thái danh mục" value={status} onChange={setStatus} options={[{ value: "", label: "Tất cả" }, { value: "active", label: "Đang dùng" }, { value: "inactive", label: "Đã ngừng" }]} />
+    {kind === "models" ? <><Choices label="Lọc theo hãng" value={brandFilter} onChange={setBrandFilter} options={[{ value: "", label: "Tất cả hãng" }, ...brands.map(item => ({ value: String(item.id), label: item.name }))]} />
+      <Choices label="Lọc theo loại xe" value={categoryFilter} onChange={setCategoryFilter} options={[{ value: "", label: "Tất cả loại" }, ...categories.map(item => ({ value: String(item.id), label: item.name }))]} /></> : null}
+    {!loading ? <Text style={ui.muted}>{visible.length}/{rows.length} mục</Text> : null}
     <ErrorNotice text={error} />
     <Action title={form ? "Đóng biểu mẫu" : "+ Thêm mục"} secondary disabled={busy || loading} onPress={() => setForm(form ? null : empty())} />
     {form ? <View style={s.card}>
