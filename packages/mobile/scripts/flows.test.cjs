@@ -675,6 +675,42 @@ async function nativeInput(tree, label, value) { await act(async () => { const f
     assert.ok(calls.some(call => call.url === '/support/tickets/mine/1/reply' && call.body.message === 'Thông tin bổ sung đầy đủ'));
     await dispose(tree);
   });
+  await test('sale negotiation lets the recipient counter and the new proposer withdraw', async () => {
+    const original = { publicId: 'initial-proposal', listingTitle: 'Xe A', amount: 900, depositAmount: 90,
+      status: 'PENDING', buyerId: 1, sellerId: 2, proposedBy: 1 };
+    const revised = { ...original, publicId: 'revised-proposal', parentOfferPublicId: original.publicId,
+      proposedBy: 2, amount: 1000, depositAmount: 100 };
+    let rows = [original];
+    handle = async (url, _, options) => {
+      if (url.endsWith('/offers/mine')) return rows;
+      if (url.endsWith('/transactions/mine')) return [];
+      if (url.endsWith('/counter')) { rows = [{ ...original, status: 'COUNTERED' }, revised]; return revised; }
+      if (url.endsWith('/withdraw')) { rows = [{ ...original, status: 'COUNTERED' }, { ...revised, status: 'WITHDRAWN' }]; return rows[1]; }
+      return {};
+    };
+    const seller = await render(Deals, { token: 'seller', userId: 2, offerId: original.publicId, onExchanges() {} });
+    await action(seller, 'Đề nghị giá khác');
+    await input(seller, 'Giá đề nghị (₫)', '1000');
+    await input(seller, 'Tiền cọc (₫)', '100');
+    await input(seller, 'Lời nhắn', 'Giá mới phù hợp hơn');
+    await act(async () => {
+      seller.root.findAllByType('Switch').find(node => node.props.accessibilityLabel === 'Đồng ý chính sách hoàn tiền khi hai bên thống nhất hủy').props.onValueChange(true);
+      await flush();
+    });
+    await action(seller, 'Gửi đề nghị lại');
+    assert.deepEqual(calls.find(call => call.url === '/marketplace/offers/initial-proposal/counter').body,
+      { amount: 1000, depositAmount: 100, message: 'Giá mới phù hợp hơn', policyAccepted: true });
+    const buyer = await render(Deals, { token: 'buyer', userId: 1, offerId: revised.publicId, onExchanges() {} });
+    assert.ok(buyer.root.findAllByType(Action).some(node => node.props.title === 'Chấp nhận đề nghị mua'));
+    assert.ok(buyer.root.findAllByType(Action).some(node => node.props.title === 'Từ chối đề nghị'));
+    assert.equal(buyer.root.findAllByType(Action).some(node => node.props.title === 'Rút đề nghị'), false);
+    await dispose(buyer);
+    await action(seller, 'Rút đề nghị');
+    await act(async () => { lastAlert[2].find(button => button.text === 'Rút đề nghị').onPress(); await flush(); });
+    assert.ok(calls.some(call => call.url === '/marketplace/offers/revised-proposal/withdraw' && call.method === 'POST'));
+    await dispose(seller);
+  });
+
   await test('accepting a sale offer sends consent only after the seller agrees', async () => {
     handle = async url => url.endsWith('/offers/mine') ? [
       { publicId: 'open-offer', listingTitle: 'Xe A', amount: 100, depositAmount: 10, status: 'PENDING', sellerId: 2 },
