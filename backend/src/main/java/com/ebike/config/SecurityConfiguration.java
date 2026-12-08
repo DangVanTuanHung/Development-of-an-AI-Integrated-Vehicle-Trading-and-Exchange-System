@@ -69,6 +69,8 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.POST, "/marketplace/listings/*/manage/*").authenticated()
                 .requestMatchers(HttpMethod.GET, "/marketplace/community/comments/*", "/marketplace/discovery/search", "/marketplace/discovery/compare").permitAll()
                 .requestMatchers("/marketplace/community/**", "/marketplace/discovery/**", "/support/tickets/*/messages").authenticated()
+                .requestMatchers(HttpMethod.GET, "/marketplace/comparisons").permitAll()
+                .requestMatchers(HttpMethod.POST, "/marketplace/comparisons/analyze").permitAll()
                 .requestMatchers(HttpMethod.GET, "/marketplace/sellers/*/reputation", "/marketplace/sellers/*/listings", "/marketplace/sellers/*/follow").permitAll()
                 .requestMatchers("/marketplace/sellers/*/follow").authenticated()
                 .requestMatchers(HttpMethod.GET, "/marketplace/categories", "/marketplace/brands", "/marketplace/models", "/marketplace/listings/**").permitAll()
