@@ -4,6 +4,7 @@ import type { MarketplaceTradeDetail } from "../../../shared-code/src/utils/mark
 import { marketplaceAPI } from "../services/marketplace";
 import MarketplaceTradeDecisions from "./MarketplaceTradeDecisions";
 import MarketplaceTradeHistory from "./MarketplaceTradeHistory";
+import MarketplaceTradeEvidence from "./MarketplaceTradeEvidence";
 import MarketplaceTradeRefunds from "./MarketplaceTradeRefunds";
 
 function failure(cause: unknown) {
@@ -70,6 +71,7 @@ export default function MarketplaceTradeDetails({ id, viewerId, busy, onChange }
     {detail && <>
       <MarketplaceTradeDecisions trade={detail} viewerId={viewerId} busy={busy || saving || loading} run={run} />
       <MarketplaceTradeRefunds trade={detail} viewerId={viewerId} busy={busy || saving || loading} run={run} />
+      <MarketplaceTradeEvidence transactionId={detail.publicId} evidence={detail.evidence ?? []} />
       <MarketplaceTradeHistory trade={detail} />
     </>}
   </section>;
