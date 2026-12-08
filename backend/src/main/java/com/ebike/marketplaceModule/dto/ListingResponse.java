@@ -47,4 +47,12 @@ public record ListingResponse(
     Long modelId,
     String brandName,
     String modelName
-) {}
+) {
+    public ListingResponse withoutContactDetails() {
+        return new ListingResponse(id, publicId, sellerId, sellerName, null, categoryId, brandId,
+            title, slug, description, listingType, condition, status, price, negotiable, exchangeAllowed,
+            province, district, null, imageUrl, images, manufactureYear, registrationYear, mileageKm,
+            exteriorColor, fuelType, transmission, engineCapacityCc, rangeKm, seats, ownersCount, origin,
+            viewCount, favoriteCount, publishedAt, createdAt, null, sellerVerified, modelId, brandName, modelName);
+    }
+}

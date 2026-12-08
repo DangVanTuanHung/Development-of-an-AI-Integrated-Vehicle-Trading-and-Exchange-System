@@ -4,6 +4,7 @@ import com.ebike.authModule.entity.User;
 import com.ebike.authModule.repository.UserRepository;
 import com.ebike.marketplaceModule.dto.CreateListingRequest;
 import com.ebike.marketplaceModule.dto.ListingResponse;
+import com.ebike.marketplaceModule.dto.SellerSummaryResponse;
 import com.ebike.marketplaceModule.entity.VehicleListing;
 import com.ebike.marketplaceModule.repository.VehicleListingRepository;
 import java.text.Normalizer;
@@ -204,7 +205,8 @@ public class MarketplaceListingService {
     public List<Map<String, Object>> myReports(String username) {
         return jdbcTemplate.queryForList("""
             select r.id, l.public_id as "listingPublicId", l.title as "listingTitle", l.status as "listingStatus",
-                r.reason, r.status, r.resolution, r.resolution_note as "resolutionNote",
+                r.reason, r.reason as details, r.reason_code as "reasonCode", r.evidence_url as "evidenceUrl",
+                r.status, r.resolution, r.resolution_note as "resolutionNote",
                 r.created_at as "createdAt", r.resolved_at as "resolvedAt"
             from marketplace.listing_reports r
             join marketplace.vehicle_listings l on l.id = r.listing_id
@@ -220,12 +222,41 @@ public class MarketplaceListingService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found"));
         User reporter = userRepository.findByUsername(username)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
-        String reason = normalizeOptional(body.get("reason"));
+        if (!java.util.Set.of("PUBLISHED", "RESERVED", "SOLD", "EXCHANGED").contains(listing.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tin công khai");
+        }
+        String reasonCode = normalizeOptional(body.get("reasonCode"));
+        boolean structured = reasonCode != null || body.containsKey("details");
+        if (reasonCode == null && !structured) reasonCode = "OTHER";
+        if (reasonCode == null || !java.util.Set.of("WRONG_INFORMATION", "FAKE_LISTING", "DUPLICATE_LISTING",
+                "INAPPROPRIATE_CONTENT", "SUSPECTED_FRAUD", "OTHER").contains(reasonCode)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Loại báo cáo không hợp lệ");
+        }
+        String reason = normalizeOptional(body.get(structured ? "details" : "reason"));
+        if (structured && (reason == null || reason.length() < 10)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mô tả cần ít nhất 10 ký tự");
+        }
+        String evidenceUrl = normalizeOptional(body.get("evidenceUrl"));
+        if (evidenceUrl != null) {
+            try {
+                java.net.URI uri = java.net.URI.create(evidenceUrl);
+                if (evidenceUrl.length() > 1000 || uri.getHost() == null || uri.getUserInfo() != null
+                    || !("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))) {
+                    throw new IllegalArgumentException();
+                }
+            } catch (IllegalArgumentException invalid) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Liên kết bằng chứng không hợp lệ");
+            }
+        }
         if (reason == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Report reason is required");
         if (reason.length() > 2000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Lý do tối đa 2000 ký tự");
         if (listing.getSeller().getId().equals(reporter.getId())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không báo cáo tin của chính mình");
-        jdbcTemplate.update("insert into marketplace.listing_reports(listing_id, reporter_id, reason) values (?, ?, ?) on conflict (listing_id, reporter_id) where status='OPEN' do nothing", listing.getId(), reporter.getId(), reason);
-        return Map.of("reported", true);
+        int inserted = jdbcTemplate.update("""
+            insert into marketplace.listing_reports(listing_id, reporter_id, reason, reason_code, evidence_url)
+            values (?, ?, ?, ?, ?)
+            on conflict (listing_id, reporter_id) where status='OPEN' do nothing
+            """, listing.getId(), reporter.getId(), reason, reasonCode, evidenceUrl);
+        return Map.of("reported", true, "duplicate", inserted == 0);
     }
 
     @Transactional
@@ -290,6 +321,57 @@ public class MarketplaceListingService {
         }
         listing.setStatus("PENDING_REVIEW");
         return toResponse(listingRepository.save(listing));
+    }
+
+    @Transactional(readOnly = true)
+    public SellerSummaryResponse summaryForSeller(long sellerId, boolean verified) {
+        Map<String, Object> counts = jdbcTemplate.queryForMap("""
+            select count(*) filter (where status in ('SOLD','EXCHANGED')) as sold_count,
+                   count(*) filter (where status in ('PUBLISHED','RESERVED')) as active_count
+            from marketplace.vehicle_listings where seller_id = ?
+            """, sellerId);
+        Map<String, Object> replies = jdbcTemplate.queryForMap("""
+            with buyer_threads as (
+                select c.id as conversation_id,
+                       (select min(m.id) from marketplace.messages m
+                        where m.conversation_id = c.id and m.sender_id <> ?
+                          and m.message_type <> 'SYSTEM' and m.deleted_at is null) as first_buyer_message_id
+                from marketplace.conversations c
+                join marketplace.vehicle_listings l on l.id = c.listing_id
+                where l.seller_id = ? and c.conversation_type = 'LISTING'
+            )
+            select count(*) filter (where first_buyer_message_id is not null) as contacted_count,
+                   count(*) filter (where first_buyer_message_id is not null and exists (
+                       select 1 from marketplace.messages m
+                       where m.conversation_id = buyer_threads.conversation_id
+                         and m.sender_id = ? and m.id > buyer_threads.first_buyer_message_id
+                         and m.deleted_at is null
+                   )) as replied_count
+            from buyer_threads
+            """, sellerId, sellerId, sellerId);
+        long contacted = ((Number) replies.get("contacted_count")).longValue();
+        long replied = ((Number) replies.get("replied_count")).longValue();
+        java.sql.Timestamp lastReply = jdbcTemplate.queryForObject("""
+            select max(m.created_at) from marketplace.messages m
+            join marketplace.conversations c on c.id = m.conversation_id
+            join marketplace.vehicle_listings l on l.id = c.listing_id
+            where l.seller_id = ? and c.conversation_type = 'LISTING'
+              and m.sender_id = ? and m.deleted_at is null and m.message_type <> 'SYSTEM'
+            """, java.sql.Timestamp.class, sellerId, sellerId);
+        Map<String, Object> ratings = jdbcTemplate.queryForMap("""
+            select count(*) as review_count, avg(rating) as average_rating
+            from marketplace.seller_reviews where seller_id = ? and status = 'VISIBLE'
+            """, sellerId);
+        return new SellerSummaryResponse(
+            verified,
+            ((Number) counts.get("sold_count")).longValue(),
+            ((Number) counts.get("active_count")).longValue(),
+            contacted == 0 ? null : (int) Math.round(replied * 100.0 / contacted),
+            contacted,
+            lastReply == null ? null : lastReply.toInstant(),
+            ratings.get("average_rating") == null ? null : ((Number) ratings.get("average_rating")).doubleValue(),
+            ((Number) ratings.get("review_count")).longValue()
+        );
     }
 
     @Transactional(readOnly = true)

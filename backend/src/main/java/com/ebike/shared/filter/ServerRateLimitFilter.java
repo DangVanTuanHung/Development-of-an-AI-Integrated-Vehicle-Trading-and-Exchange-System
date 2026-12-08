@@ -36,6 +36,7 @@ public class ServerRateLimitFilter extends OncePerRequestFilter {
         new RateLimitRule("listing-engagement", HttpMethod.POST.name(), "/marketplace/listings/*/engagement", 60, Duration.ofMinutes(1)),
         new RateLimitRule("email-otp-send", HttpMethod.POST.name(), "/orders/email-verification/send", 3, Duration.ofMinutes(5)),
         new RateLimitRule("chatbot-ask", HttpMethod.POST.name(), "/chatbot/ask", 20, Duration.ofMinutes(1)),
+        new RateLimitRule("comparison-analyze", HttpMethod.POST.name(), "/marketplace/comparisons/analyze", 10, Duration.ofMinutes(1)),
         new RateLimitRule("vnpay-create", HttpMethod.POST.name(), "/payments/vnpay/create", 10, Duration.ofMinutes(1))
     );
 

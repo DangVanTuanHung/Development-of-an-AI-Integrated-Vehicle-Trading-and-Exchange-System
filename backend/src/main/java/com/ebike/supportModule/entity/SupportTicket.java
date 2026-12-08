@@ -18,6 +18,9 @@ public class SupportTicket {
     @Column(nullable = false, length = 30) private String status;
     @Column(nullable = false, length = 20) private String priority;
     @Column(name = "staff_note", columnDefinition = "TEXT") private String staffNote;
+    @Column(name = "customer_reply", columnDefinition = "TEXT") private String customerReply;
+    @Column(name = "resolution_note", columnDefinition = "TEXT") private String resolutionNote;
+    @Column(name = "listing_public_id") private java.util.UUID listingPublicId;
     @Column(name = "assigned_to", length = 120) private String assignedTo;
     @Column(name = "created_at", nullable = false) private LocalDateTime createdAt;
     @Column(name = "updated_at", nullable = false) private LocalDateTime updatedAt;
@@ -30,5 +33,8 @@ public class SupportTicket {
     public String getSubject(){return subject;} public void setSubject(String v){subject=v;} public String getMessage(){return message;} public void setMessage(String v){message=v;}
     public String getStatus(){return status;} public void setStatus(String v){status=v;} public String getPriority(){return priority;} public void setPriority(String v){priority=v;}
     public String getStaffNote(){return staffNote;} public void setStaffNote(String v){staffNote=v;} public String getAssignedTo(){return assignedTo;} public void setAssignedTo(String v){assignedTo=v;}
+    public String getCustomerReply(){return customerReply;} public void setCustomerReply(String v){customerReply=v;}
+    public String getResolutionNote(){return resolutionNote;} public void setResolutionNote(String v){resolutionNote=v;}
+    public java.util.UUID getListingPublicId(){return listingPublicId;} public void setListingPublicId(java.util.UUID v){listingPublicId=v;}
     public LocalDateTime getCreatedAt(){return createdAt;} public LocalDateTime getUpdatedAt(){return updatedAt;} public LocalDateTime getResolvedAt(){return resolvedAt;} public void setResolvedAt(LocalDateTime v){resolvedAt=v;}
 }

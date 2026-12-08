@@ -475,8 +475,14 @@ public class ViewingStore {
               where t.exchange_listing_id is not null
                 and (t.listing_id=? or t.exchange_listing_id=?)
                 and t.status not in ('COMPLETED','CANCELLED','REFUNDED','DISPUTED')
-                and ((t.buyer_id=? and t.seller_id=?) or (t.buyer_id=? and t.seller_id=?)))
-            """,Boolean.class,listing,listing,buyer,seller,seller,buyer);
+                and ((t.buyer_id=? and t.seller_id=?) or (t.buyer_id=? and t.seller_id=?))
+              union all
+              select 1 from marketplace.exchange_transactions e
+              where ? in (e.offered_listing_id, e.requested_listing_id)
+                and e.status not in ('COMPLETED','CANCELLED','DISPUTED')
+                and ? in (e.initiator_id, e.recipient_id)
+                and ? in (e.initiator_id, e.recipient_id))
+            """,Boolean.class,listing,listing,buyer,seller,seller,buyer,listing,buyer,seller);
         return Boolean.TRUE.equals(allowed);
     }
     private List<Slot> slots(long request,long actor) {

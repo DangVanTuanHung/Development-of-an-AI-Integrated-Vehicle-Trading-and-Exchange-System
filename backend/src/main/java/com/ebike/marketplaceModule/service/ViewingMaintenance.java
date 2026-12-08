@@ -44,6 +44,12 @@ public class ViewingMaintenance {
                     and t.status not in ('COMPLETED','CANCELLED','REFUNDED','DISPUTED')
                     and ((t.buyer_id = r.buyer_id and t.seller_id = r.seller_id)
                       or (t.buyer_id = r.seller_id and t.seller_id = r.buyer_id))
+                  union all
+                  select 1 from marketplace.exchange_transactions e
+                  where r.listing_id in (e.offered_listing_id, e.requested_listing_id)
+                    and e.status not in ('COMPLETED','CANCELLED','DISPUTED')
+                    and r.buyer_id in (e.initiator_id, e.recipient_id)
+                    and r.seller_id in (e.initiator_id, e.recipient_id)
                 )))
               or (r.status='PROPOSED' and not exists(select 1 from marketplace.appointment_proposals p
                 where p.request_id=r.id and p.status='PENDING' and p.starts_at>now())))
