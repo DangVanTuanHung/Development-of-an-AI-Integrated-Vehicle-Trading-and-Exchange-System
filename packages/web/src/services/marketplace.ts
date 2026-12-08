@@ -174,8 +174,17 @@ export const marketplaceAPI = {
     (await apiClient.post<Record<string, unknown>>(`/marketplace/transactions/${transactionId}/payments`, { stage, provider })).data,
   confirmMarketplacePayment: async (paymentId: string) =>
     (await apiClient.post<Record<string, unknown>>(`/marketplace/payments/${paymentId}/confirm`)).data,
-  confirmHandover: async (transactionId: string) =>
-    (await apiClient.post<Record<string, unknown>>(`/marketplace/transactions/${transactionId}/handover/confirm`)).data
+  proposeHandover: async (transactionId: string, payload: { scheduledAt: string; location: string; note?: string; revision: number }) =>
+    (await apiClient.post(`/marketplace/transactions/${transactionId}/handover/plan`, payload)).data,
+  agreeHandover: async (transactionId: string, revision: number) =>
+    (await apiClient.post(`/marketplace/transactions/${transactionId}/handover/agree`, { revision })).data,
+  confirmHandover: async (transactionId: string, revision: number) =>
+    (await apiClient.post<Record<string, unknown>>(`/marketplace/transactions/${transactionId}/handover/confirm`, { revision })).data,
+  uploadHandoverEvidence: async (transactionId: string, file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return (await apiClient.post(`/marketplace/transactions/${transactionId}/evidence`, body)).data;
+  }
 };
 
 export const formatMarketplacePrice = (price: number) =>
