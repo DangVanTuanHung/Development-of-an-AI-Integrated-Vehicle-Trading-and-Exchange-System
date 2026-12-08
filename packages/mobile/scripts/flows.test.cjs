@@ -624,6 +624,18 @@ async function nativeInput(tree, label, value) { await act(async () => { const f
     assert.ok(calls.some(call => call.url === '/support/tickets/mine/1/reply' && call.body.message === 'Thông tin bổ sung đầy đủ'));
     await dispose(tree);
   });
+  await test('accepting a sale offer sends consent only after the seller agrees', async () => {
+    handle = async url => url.endsWith('/offers/mine') ? [
+      { publicId: 'open-offer', listingTitle: 'Xe A', amount: 100, depositAmount: 10, status: 'PENDING', sellerId: 2 },
+    ] : [];
+    const seller = await render(Deals, { token: 'test', userId: 2, onExchanges() {} });
+    await action(seller, 'Chấp nhận đề nghị mua');
+    assert.equal(calls.some(call => call.url.endsWith('/open-offer/accept')), false);
+    await act(async () => { lastAlert[2].find(button => button.text === 'Chấp nhận').onPress(); await flush(); });
+    assert.deepEqual(calls.find(call => call.url.endsWith('/open-offer/accept')).body, { policyAccepted: true });
+    await dispose(seller);
+  });
+
   await test('manual payment waits for the payer report before the recipient confirms', async () => {
     const tx = { publicId: 'payment-tx', listingTitle: 'Xe trả góp', buyerId: 1, sellerId: 2,
       payerId: 1, payeeId: 2, agreedPrice: 100, depositAmount: 10,
