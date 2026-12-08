@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Car, Check, GitCompareArrows, LoaderCircle, Mess
 import { useAuth } from "@ebike/shared-code/hooks";
 import { marketplaceAPI, formatMarketplacePrice as money, resolveMarketplaceMediaUrl, type MarketplaceListing } from "../services/marketplace";
 import { listingComparisonAPI, comparisonUrl, conditionNames, fuelNames, transmissionNames, isListingId, type ComparisonAnalysis, type ComparisonPriority, type ListingComparison } from "../services/listingComparison";
+import SavedComparison from "../components/SavedComparison";
 import { useListingComparison } from "../components/ListingComparisonSelection";
 import { advantageLabel, pairInsights, customerComparisonText } from "../services/comparisonPresentation";
 import { comparisonSignature, readComparisonSession, saveComparisonSession } from "../services/comparisonSession";
@@ -39,7 +40,7 @@ export default function CompareListingsPage() {
   const [params, setParams] = useSearchParams();
   const { selected, replace, remove: removeStored, clear } = useListingComparison();
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const rawIds = params.has("ids") ? params.get("ids") || "" : selected.map(item => item.publicId).join(",");
   const ids = rawIds.split(",").map(id => id.trim()).filter(Boolean);
   const idsKey = ids.join(",");
@@ -162,6 +163,10 @@ export default function CompareListingsPage() {
 
 
   return <div className="listing-comparison-page">
+    {isAuthenticated && <SavedComparison disabled={loading || invalidIds || analyzing} key={user?.id} onRestore={items => {
+      replace(items);
+      setParams(items.length ? { ids: items.map(item => item.publicId).join(",") } : {});
+    }} />}
     <div className="listing-comparison-shell">
       <Link to="/products" className="compare-back"><ArrowLeft size={16} />Khám phá phương tiện</Link>
       <header className="compare-heading">
