@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { request } from "./api";
 import MediaPreview from "./MediaPreview";
@@ -10,26 +10,38 @@ const priorityNames: Record<string, string> = { LOW: "Thấp", NORMAL: "Bình th
 const next: Record<string, string[]> = { OPEN: ["IN_PROGRESS"], IN_PROGRESS: ["WAITING_CUSTOMER", "RESOLVED"], WAITING_CUSTOMER: ["IN_PROGRESS"], RESOLVED: ["CLOSED", "IN_PROGRESS"], CLOSED: ["IN_PROGRESS"] };
 const blank = (item: Ticket) => ({ status: item.status, priority: item.priority, staffNote: item.staffNote || "", customerReply: "", resolutionNote: item.resolutionNote || "" });
 
-export default function StaffSupportScreen({ token, scope }: { token: string; scope: "admin" | "manager" }) {
+export default function StaffSupportScreen({ token, scope, ticketId }: { token: string; scope: "admin" | "manager"; ticketId?: string }) {
   const [items, setItems] = useState<Ticket[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
   const [draft, setDraft] = useState<ReturnType<typeof blank> | null>(null);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("ACTIVE");
+  const [filter, setFilter] = useState(ticketId ? "ALL" : "ACTIVE");
+  const [priorityFilter, setPriorityFilter] = useState("");
+  const opened = useRef(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const load = useCallback(async (manual = false) => {
     if (manual) setRefreshing(true);
-    try { setItems(await request<Ticket[]>(`/${scope}/support-tickets`, token)); setError(""); }
+    try {
+      const results = await request<Ticket[]>(`/${scope}/support-tickets`, token);
+      setItems(results);
+      setError("");
+      const target = results.find(item => String(item.id) === ticketId);
+      if (target && !opened.current) {
+        opened.current = true;
+        setSelected(target.id);
+        setDraft(blank(target));
+      }
+    }
     catch (cause) { setError(errorMessage(cause)); }
     finally { setLoading(false); setRefreshing(false); }
-  }, [scope, token]);
+  }, [scope, token, ticketId]);
   useEffect(() => { void load(); }, [load]);
   const save = async (item: Ticket) => {
     if (!draft || busy) return;
-    if (draft.status === "WAITING_CUSTOMER" && draft.customerReply.trim().length < 10) { setError("Nhập câu trả lời cho khách hàng, ít nhất 10 ký tự."); return; }
+    if (draft.status === "WAITING_CUSTOMER" && draft.status !== item.status && draft.customerReply.trim().length < 10) { setError("Nhập câu trả lời cho khách hàng, ít nhất 10 ký tự."); return; }
     if (["RESOLVED", "CLOSED"].includes(draft.status) && draft.status !== item.status && draft.resolutionNote.trim().length < 10) { setError("Ghi rõ kết quả xử lý, ít nhất 10 ký tự."); return; }
     setBusy(true); setError("");
     try { await request(`/${scope}/support-tickets/${item.id}`, token, { method: "PATCH", body: {
@@ -39,13 +51,16 @@ export default function StaffSupportScreen({ token, scope }: { token: string; sc
     } }); setSelected(null); setDraft(null); await load(); }
     catch (cause) { setError(errorMessage(cause)); } finally { setBusy(false); }
   };
-  const visible = items.filter(item => (filter === "ALL" || filter === "ACTIVE" && !["RESOLVED", "CLOSED"].includes(item.status) || item.status === filter)
+  const visible = items.filter(item => (!priorityFilter || item.priority === priorityFilter) && (filter === "ALL" || filter === "ACTIVE" && !["RESOLVED", "CLOSED"].includes(item.status) || item.status === filter)
     && `${item.ticketCode} ${item.subject} ${item.requesterName} ${item.listingTitle || ""}`.toLocaleLowerCase("vi").includes(query.toLocaleLowerCase("vi")));
   return <ScrollView contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />} keyboardShouldPersistTaps="handled">
     <Text style={ui.title}>Hỗ trợ khách hàng</Text><Text style={ui.muted}>Tiếp nhận, phản hồi và theo dõi yêu cầu trên mobile.</Text>
     <ErrorNotice text={error} />
     <TextInput accessibilityLabel="Tìm yêu cầu hỗ trợ" value={query} onChangeText={setQuery} placeholder="Mã, chủ đề hoặc người gửi" style={s.search} />
     <Choices label="Trạng thái" value={filter} options={[{ value: "ACTIVE", label: "Cần xử lý" }, { value: "ALL", label: "Tất cả" }, ...Object.entries(statusNames).map(([value, label]) => ({ value, label }))]} onChange={setFilter} />
+    <Choices label="Lọc mức ưu tiên" value={priorityFilter}
+      options={[{ value: "", label: "Mọi mức ưu tiên" }, ...Object.entries(priorityNames).map(([value, label]) => ({ value, label }))]} onChange={setPriorityFilter} />
+    {ticketId && !loading && !error && !items.some(item => String(item.id) === ticketId) && <Text style={ui.muted}>Không tìm thấy yêu cầu hỗ trợ này.</Text>}
     {loading ? <ActivityIndicator color={colors.purple} /> : visible.map(item => <View key={item.id} style={s.card}>
       {item.listingImageUrl ? <MediaPreview uri={item.listingImageUrl} style={s.image} /> : null}
       <Text style={s.code}>{item.ticketCode} · {statusNames[item.status] || item.status}</Text>
