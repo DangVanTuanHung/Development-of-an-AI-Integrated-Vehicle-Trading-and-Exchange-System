@@ -81,6 +81,22 @@ async function press(tree, label) { await act(async () => { const nodes = tree.r
 async function nativeInput(tree, label, value) { await act(async () => { const field = tree.root.findAllByType('TextInput').find(node => node.props.accessibilityLabel === label); assert.ok(field, `Input ${label} exists`); field.props.onChangeText(value); await flush(); }); }
 
 (async () => {
+  await test('comparison budgets and needs never cross signed-in account boundaries', async () => {
+    const previousStorage = global.sessionStorage;
+    const data = new Map();
+    global.sessionStorage = { getItem: key => data.get(key) || null, setItem: (key, value) => data.set(key, value) };
+    try {
+      const { saveComparisonSession, readComparisonSession } = require('../../web/src/services/comparisonSession');
+      const session = { budget: '30000000', needs: 'Đi làm', priority: 'BALANCED', analysis: null, scrollTop: 120 };
+      saveComparisonSession('isolation-vehicle', session, 'account-a');
+      assert.equal(readComparisonSession('isolation-vehicle', 'account-a').needs, 'Đi làm');
+      assert.equal(readComparisonSession('isolation-vehicle', 'account-b'), null);
+      assert.equal(readComparisonSession('isolation-vehicle'), null);
+      saveComparisonSession('isolation-vehicle', { ...session, budget: '90000000' }, 'account-b');
+      assert.equal(readComparisonSession('isolation-vehicle', 'account-a').budget, '30000000');
+      assert.equal(readComparisonSession('isolation-vehicle', 'account-b').budget, '90000000');
+    } finally { global.sessionStorage = previousStorage; }
+  });
   await test('comparison selection persists and restores without overwriting newer choices', async () => {
     const Saved = require('../src/SavedComparison').default;
     let restored;
