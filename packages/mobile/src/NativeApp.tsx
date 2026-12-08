@@ -129,7 +129,8 @@ export default function NativeApp() {
         .replace(/^\/admin\/(products)$/, "/admin/listings")
         .replace(/^\/admin\/(users)$/, "/admin/accounts")
         .replace(/^\/manager\/(orders|payments)$/, "/manager/transactions");
-      return requireAuth({ name: "staff", path: pathname });
+      const ticket = pathname.endsWith("/support") ? new URLSearchParams(path.split("?")[1] || "").get("ticket") : null;
+      return requireAuth({ name: "staff", path: pathname, id: ticket && /^\d+$/.test(ticket) ? ticket : undefined });
     }
     if (path === "/" || path === "/products" || path === "/models") return reset(root);
     if (path.startsWith("/products?") || path.startsWith("/?")) return reset({ name: "home", path: path.slice(path.indexOf("?")) });
@@ -156,6 +157,11 @@ export default function NativeApp() {
     }
     if (path === "/notifications") return requireAuth({ name: "notifications" });
     if (path === "/support") return go({ name: "support" });
+    if (path.startsWith("/support?")) {
+      const ticket = new URLSearchParams(path.split("?")[1]).get("ticket");
+      if (ticket && /^\d+$/.test(ticket)) return requireAuth({ name: "support", id: ticket });
+      return go({ name: "support" });
+    }
     if (path === "/chatbot") return go({ name: "chatbot" });
     go({ name: "web", path, title });
   }, [go, requireAuth, reset]);
@@ -365,7 +371,8 @@ export default function NativeApp() {
   } else if (route.name === "notifications") {
     content = token ? <NotificationsScreen token={token} onOpen={openPath} /> : <Page><Button label="Đăng nhập để xem thông báo" onPress={() => requireAuth(route)} /></Page>;
   } else if (route.name === "support") {
-    content = <SupportScreen token={token} profile={profile} />;
+    content = <SupportScreen key={(route.id || "all") + ":" + (token ? profile?.userId ?? "signed-in" : "public")}
+      token={token} profile={profile} ticketId={route.id} openListing={id => go({ name: "detail", id })} />;
   } else if (route.name === "staff") {
     const path = route.path || "/manager";
     const scope = path.startsWith("/admin") ? "admin" : "manager";
@@ -375,7 +382,7 @@ export default function NativeApp() {
     else if (!profile) content = <View style={styles.center}><ActivityIndicator color={purple} /></View>;
     else if (!allowed) content = <Page><SectionTitle title="Không có quyền truy cập" subtitle="Tài khoản này không có vai trò phù hợp." /></Page>;
     else if (section === "products" && scope === "manager") content = <MyListingsScreen token={token} onCreate={() => go({ name: "sell" })} onEdit={id => go({ name: "sell", id })} onPreview={id => go({ name: "detail", id, path: "mine" })} />;
-    else if (section === "support") content = <StaffSupportScreen token={token} scope={scope} />;
+    else if (section === "support") content = <StaffSupportScreen key={scope + ":" + (route.id ?? "all")} token={token} scope={scope} ticketId={route.id} />;
     else if (scope === "admin" && section === "accounts") content = <AdminAccountsScreen token={token} ownId={profile.userId} />;
     else if (scope === "admin" && section === "catalog") content = <AdminCatalogScreen token={token} />;
     else if (["listings", "reports", "transactions"].includes(section)) content = <StaffOperationsScreen token={token} view={section as OperationsView} staffId={profile.userId} onNavigate={view => go({ name: "staff", path: `/${scope}/${view}` })} onListing={id => go({ name: "detail", id, path: "staff" })} />;
