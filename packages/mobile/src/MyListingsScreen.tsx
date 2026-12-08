@@ -35,13 +35,17 @@ export default function MyListingsScreen({ token, onCreate, onEdit, onPreview }:
   const [error, setError] = useState("");
   const [statsId, setStatsId] = useState("");
   const loadingRef = useRef(false);
+  const mutationRef = useRef(false);
+  const revision = useRef(0);
 
   const load = useCallback(async (manual = false) => {
     if (loadingRef.current) return;
     loadingRef.current = true;
     if (manual) setRefreshing(true);
     try {
-      setItems(await request<OwnListing[]>("/marketplace/seller/listings", token));
+      const snapshot = revision.current;
+      const loaded = await request<OwnListing[]>("/marketplace/seller/listings", token);
+      if (snapshot === revision.current) setItems(loaded);
       setError("");
     } catch (cause) { setError(errorMessage(cause)); }
     finally { loadingRef.current = false; setLoading(false); setRefreshing(false); }
@@ -55,14 +59,17 @@ export default function MyListingsScreen({ token, onCreate, onEdit, onPreview }:
   }, [load]);
 
   const changeStatus = async (item: OwnListing, action: "publish" | "withdraw" | `manage/${ListingManagementAction}`) => {
-    if (workingId) return;
+    if (mutationRef.current) return;
+    mutationRef.current = true;
+    revision.current++;
     setWorkingId(item.publicId); setError("");
     try {
       const updated = await request<OwnListing>(`/marketplace/listings/${item.publicId}/${action}`, token, { method: "POST" });
+      revision.current++;
       setItems(current => current.map(value => value.publicId === item.publicId ? updated : value));
       if (action === "withdraw") setFilter("ACTIVE");
     } catch (cause) { setError(errorMessage(cause)); }
-    finally { setWorkingId(""); }
+    finally { mutationRef.current = false; setWorkingId(""); }
   };
 
   const confirmRemove = (item: OwnListing) => Alert.alert("Gỡ tin đăng?",
