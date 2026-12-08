@@ -72,7 +72,7 @@ public class NotificationServiceImpl implements NotificationService {
         Notification notification = notificationRepository.findByIdAndUserId(id, user.getId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Notification not found"));
         if (notification.getReadAt() == null) {
-            notification.setReadAt(LocalDateTime.now());
+            notification.setReadAt(utcNow());
         }
         NotificationResponse response = toResponse(notificationRepository.save(notification));
         notificationStreamService.sendUnreadCount(user.getId());
@@ -83,7 +83,7 @@ public class NotificationServiceImpl implements NotificationService {
     @Transactional
     public List<NotificationResponse> markAllAsRead(Authentication authentication) {
         User user = getAuthenticatedUser(authentication);
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = utcNow();
         List<Notification> notifications = notificationRepository.findByUserIdAndReadAtIsNull(user.getId());
         notifications.forEach(notification -> notification.setReadAt(now));
         List<NotificationResponse> responses = notificationRepository.saveAll(notifications).stream()
@@ -105,6 +105,10 @@ public class NotificationServiceImpl implements NotificationService {
         return userRepository.findByUsername(authentication.getName())
             .or(() -> userRepository.findByEmail(authentication.getName()))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user not found"));
+    }
+
+    private static LocalDateTime utcNow() {
+        return LocalDateTime.now(java.time.ZoneOffset.UTC).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
     }
 
     private NotificationResponse toResponse(Notification notification) {
