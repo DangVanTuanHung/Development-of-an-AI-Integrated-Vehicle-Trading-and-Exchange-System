@@ -7,6 +7,8 @@ public class GeminiChatProperties {
 
     private String apiKey;
     private String model = "gemini-3.6-flash";
+    private String comparisonModel = "gemini-3.1-flash-lite";
+    private String visionFallbackModel = "gemini-3.1-flash-lite";
     private boolean enabled = true;
     private int connectTimeoutMs = 10000;
     private int readTimeoutMs = 60000;
@@ -29,6 +31,12 @@ public class GeminiChatProperties {
     public void setModel(String model) {
         this.model = model;
     }
+
+    public String getComparisonModel() { return comparisonModel; }
+    public void setComparisonModel(String value) { comparisonModel = value; }
+
+    public String getVisionFallbackModel() { return visionFallbackModel; }
+    public void setVisionFallbackModel(String value) { visionFallbackModel = value; }
 
     public boolean isEnabled() {
         return enabled;
