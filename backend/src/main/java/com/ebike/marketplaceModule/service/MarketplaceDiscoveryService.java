@@ -70,10 +70,26 @@ public class MarketplaceDiscoveryService {
  @Transactional
  public void clearRecent(String username){db.update("delete from marketplace.recent_views where user_id=?",users.actor(username));}
  @Transactional(readOnly=true)
- public Object compare(List<UUID> ids){if(ids==null||ids.contains(null)||ids.size()>3)throw bad("Chọn tối đa 3 xe.");return ids.stream().distinct().map(id->{users.one("select id from marketplace.vehicle_listings where public_id=? and status in ('PUBLISHED','RESERVED','SOLD','EXCHANGED') and exists(select 1 from ebike_auth.users owner where owner.id=seller_id and owner.is_active)",id);return listings.detail(id);}).toList();}
+ public Object compare(List<UUID> ids){if(ids==null||ids.stream().anyMatch(Objects::isNull)||ids.size()>3)throw bad("Chọn tối đa 3 xe.");return ids.stream().distinct().map(id->{users.one("select id from marketplace.vehicle_listings where public_id=? and status in ('PUBLISHED','RESERVED','SOLD','EXCHANGED') and exists(select 1 from ebike_auth.users owner where owner.id=seller_id and owner.is_active)",id);return listings.detail(id);}).toList();}
  @Transactional
  public void saveComparison(String username,List<UUID> ids){compare(ids);db.update("insert into marketplace.comparison_lists(user_id,listing_ids) values (?,?::jsonb) on conflict(user_id) do update set listing_ids=excluded.listing_ids,updated_at=now()",users.actor(username),encode(ids));}
  @Transactional(readOnly=true)
- public Object comparison(String username){var rows=db.queryForList("select listing_ids::text from marketplace.comparison_lists where user_id=?",String.class,users.actor(username));if(rows.isEmpty())return List.of();try{return json.readValue(rows.get(0),new TypeReference<List<String>>(){});}catch(Exception ex){return List.of();}}
+ public Object comparison(String username){
+  var rows=db.queryForList("select listing_ids::text from marketplace.comparison_lists where user_id=?",String.class,users.actor(username));
+  if(rows.isEmpty())return List.of();
+  List<String> ids;
+  try{ids=json.readValue(rows.get(0),new TypeReference<List<String>>(){});}catch(Exception ex){return List.of();}
+  if(ids==null)return List.of();
+  var visible=new ArrayList<String>();
+  for(String value:ids){
+   UUID id;
+   try{id=UUID.fromString(value);}catch(Exception malformed){continue;}
+   if(visible.contains(id.toString()))continue;
+   Integer count=db.queryForObject("select count(*) from marketplace.vehicle_listings l join ebike_auth.users owner on owner.id=l.seller_id where l.public_id=? and l.status in ('PUBLISHED','RESERVED','SOLD','EXCHANGED') and owner.is_active",Integer.class,id);
+   if(count!=null&&count>0)visible.add(id.toString());
+   if(visible.size()==3)break;
+  }
+  return visible;
+ }
  public List<UUID> newMatches(Map<String,String> filters,Object created,Object searchId){var args=new ArrayList<Object>();String predicate=where(filters,args);args.add(created);args.add(searchId);return db.queryForList("select l.public_id"+from()+predicate+" and l.published_at>? and not exists(select 1 from marketplace.search_alerts a where a.search_id=? and a.listing_id=l.id) order by l.published_at,l.id limit 100",UUID.class,args.toArray());}
 }
