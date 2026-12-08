@@ -44,6 +44,10 @@ export default function AdminVehicleCatalogPage() {
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!form || locked.current) return;
+    if (!form.name.trim() || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(form.slug)
+      || kind === "models" && (!form.brandId || !form.categoryId)) {
+      setError("Nhập tên, mã hợp lệ và chọn hãng, loại xe cho dòng xe."); return;
+    }
     locked.current = true; setBusy(true); setError(""); setSuccess("");
     try {
       await apiClient.post("/admin/vehicle-catalog/" + kind, { ...form, name: form.name.trim(),
