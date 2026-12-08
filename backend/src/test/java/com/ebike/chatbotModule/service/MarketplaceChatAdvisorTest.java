@@ -63,6 +63,8 @@ class MarketplaceChatAdvisorTest {
         assertEquals(List.of(1L), response.recommendations().stream().map(r -> r.id()).toList());
         assertEquals("/listing/" + bike20.publicId(), response.recommendations().get(0).detailUrl());
         assertTrue(response.answer().contains("giá chào bán"));
+        assertTrue(response.answer().contains("Vì sao gợi ý"));
+        assertTrue(response.recommendations().get(0).reason().contains("nằm trong ngân sách"));
     }
     @Test void alternativesClearlyDiscloseBudgetMismatch() {
         var response = ask("Tìm ô tô dưới 100 triệu");
@@ -284,6 +286,57 @@ class MarketplaceChatAdvisorTest {
         var answer = ask("Đổi nhu cầu. Tư vấn mua xe theo biểu mẫu; Loại xe: Xe điện; Ngân sách: từ 20 đến 30 triệu; Mục đích: Đi làm hằng ngày; Khu vực: Hà Nội; Di chuyển 30 km mỗi ngày; Ưu tiên: Phù hợp ngân sách");
         assertEquals(List.of(1L), answer.recommendations().stream().map(r -> r.id()).toList());
     }
+    @Test void heavyCargoIgnoresPreviousMotorbikesAndMatchesDeclaredTruckPayload() {
+        var truck = truck(10, "Isuzu QKR thùng kín", "Tải trọng hàng hóa: 1,5 tấn. Đăng kiểm còn hạn.");
+        var small = truck(11, "Xe tải nhẹ", "Tải trọng cho phép: 850 kg.");
+        when(listings.publicListings()).thenReturn(List.of(bike20, bike30, truck, small));
+        ask("Tìm xe điện dưới 30 triệu");
+        var answer = ask("Tôi cần tìm xe để chở hàng nặng tầm 1000kg");
+        assertEquals("marketplace_cargo_recommendation", answer.matchedIntent());
+        assertEquals(List.of(10L), answer.recommendations().stream().map(r -> r.id()).toList());
+        assertTrue(answer.answer().contains("1.000 kg"));
+        assertTrue(answer.recommendations().get(0).reason().contains("1.500 kg"));
+        var followup = ask("Vì sao bạn gợi ý xe này?");
+        assertEquals("marketplace_explanation", followup.matchedIntent());
+        assertTrue(followup.answer().contains("1.000 kg"));
+        assertEquals("marketplace_cargo_recommendation", ask("Tìm xe tải chở hàng").matchedIntent());
+    }
+
+    @Test void truckWithoutPayloadIsAConditionalOptionAndGrossWeightDoesNotCount() {
+        var truck = truck(10, "Isuzu QKR thùng kín", "Khối lượng toàn bộ 2.500 kg, chưa cập nhật tải trọng.");
+        var small = truck(11, "Xe tải nhỏ", "Tải trọng: 800 kg.");
+        when(listings.publicListings()).thenReturn(List.of(truck, small, bike20));
+        var answer = ask("Tìm xe tải chở khoảng 1.000 kg, ngân sách tối đa 400 triệu");
+        assertEquals("marketplace_cargo_alternatives", answer.matchedIntent());
+        assertEquals(List.of(10L), answer.recommendations().stream().map(r -> r.id()).toList());
+        assertTrue(answer.recommendations().get(0).reason().contains("cần xác nhận"));
+        assertTrue(answer.recommendations().get(0).reason().contains("vượt mức ngân sách"));
+    }
+
+    @Test void noTruckInventoryDoesNotSuggestUnrelatedVehicles() {
+        var answer = ask("Tìm xe chở hàng nặng 1 tấn");
+        assertEquals("marketplace_cargo_no_matches", answer.matchedIntent());
+        assertTrue(answer.recommendations().isEmpty());
+        assertTrue(answer.answer().contains("1.000 kg"));
+    }
+
+    @Test void electricRecommendationsExplainDailyDistanceAndKeepTimeAndBudgetGrounded() {
+        var answer = ask("Tìm xe điện đi làm 20 km mỗi ngày dưới 30 triệu");
+        assertEquals(List.of(1L), answer.recommendations().stream().map(r -> r.id()).toList());
+        assertTrue(answer.answer().contains("150 km"));
+        assertTrue(answer.answer().contains("20 km/ngày"));
+        assertTrue(answer.recommendations().get(0).reason().contains("nằm trong ngân sách"));
+    }
+
+    private ListingResponse truck(long id, String title, String description) {
+        when(listings.categories()).thenReturn(List.of(Map.of("id", 3L, "name", "Xe điện"),
+            Map.of("id", 7L, "name", "Xe tải, xe ben")));
+        var data = mapper.convertValue(listing(id, title, 465_000_000, 7, "Hà Nội", null),
+            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+        data.put("description", description);
+        return mapper.convertValue(data, ListingResponse.class);
+    }
+
     @Test void bareMissingBrandStillSearchesLiveInventory() {
         var answer = ask("BMW X1");
         assertNotNull(answer);
