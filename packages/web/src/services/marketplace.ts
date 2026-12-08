@@ -100,8 +100,8 @@ export const marketplaceAPI = {
   favoriteListings: async () =>
     (await apiClient.get<MarketplaceListing[]>("/marketplace/favorites")).data,
   reportListing: async (listingId: string, payload: { reasonCode: ListingReportReason; details: string; evidenceUrl?: string }) =>
-    (await apiClient.post<{ reported: boolean; duplicate: boolean; reportId: number }>(`/marketplace/listings/${listingId}/report`, payload)).data,
-  myReports: async () => (await apiClient.get<MarketplaceListingReport[]>("/marketplace/reports/mine")).data,
+    (await apiClient.post<ListingReportResult>(`/marketplace/listings/${listingId}/report`, payload)).data,
+  myReports: async (signal?: AbortSignal) => (await apiClient.get<MarketplaceListingReport[]>("/marketplace/reports/mine", { signal })).data,
   assistDraft: async (payload: Record<string, unknown>) =>
     (await apiClient.post<MarketplaceDraftAdvice>("/marketplace/advisor/draft", payload)).data,
   analyzeMedia: async (files: File[]) => {
