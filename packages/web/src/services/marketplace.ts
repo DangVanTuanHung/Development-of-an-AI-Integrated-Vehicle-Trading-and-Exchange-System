@@ -172,6 +172,10 @@ export const marketplaceAPI = {
     (await apiClient.get<Array<Record<string, unknown>>>("/marketplace/transactions/mine")).data,
   createPayment: async (transactionId: string, stage: "DEPOSIT" | "FINAL", provider: "VNPAY" | "BANK_TRANSFER" | "CASH_ON_DELIVERY") =>
     (await apiClient.post<Record<string, unknown>>(`/marketplace/transactions/${transactionId}/payments`, { stage, provider })).data,
+  reportMarketplacePayment: async (paymentId: string, reference: string) =>
+    (await apiClient.post(`/marketplace/payments/${paymentId}/sent`, { reference })).data,
+  cancelMarketplacePayment: async (paymentId: string) =>
+    (await apiClient.post(`/marketplace/payments/${paymentId}/cancel`)).data,
   confirmMarketplacePayment: async (paymentId: string) =>
     (await apiClient.post<Record<string, unknown>>(`/marketplace/payments/${paymentId}/confirm`)).data,
   proposeHandover: async (transactionId: string, payload: { scheduledAt: string; location: string; note?: string; revision: number }) =>
