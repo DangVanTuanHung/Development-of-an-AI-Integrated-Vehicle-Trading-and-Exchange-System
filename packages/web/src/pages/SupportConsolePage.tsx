@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { CheckCircle2, Clock3, Headphones, RefreshCw, Search, ShieldAlert, UserRoundCheck } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import { supportAPI } from "@ebike/shared-code/api";
@@ -38,6 +38,9 @@ export default function SupportConsolePage() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState(new URLSearchParams(location.search).get("status") ?? "");
+  const notifiedTicket = Number(new URLSearchParams(location.search).get("ticket"));
+  const openedNotification = useRef(0);
+  const [priorityFilter, setPriorityFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -48,8 +51,9 @@ export default function SupportConsolePage() {
     try {
       const tickets = await supportAPI.adminList(scope);
       setItems(tickets);
-      const requestedId = Number(new URLSearchParams(location.search).get("ticket"));
-      const next = tickets.find((ticket) => ticket.id === requestedId) ?? tickets.find((ticket) => ticket.id === selectedId) ?? tickets[0] ?? null;
+      const requestedId = notifiedTicket;
+      const next = tickets.find((ticket) => ticket.id === requestedId && openedNotification.current !== requestedId) ?? tickets.find((ticket) => ticket.id === selectedId) ?? tickets[0] ?? null;
+      if (next && next.id === notifiedTicket) openedNotification.current = notifiedTicket;
       setSelectedId(next?.id ?? null);
       setDraft(next ? draftFor(next) : null);
       setError("");
@@ -62,13 +66,28 @@ export default function SupportConsolePage() {
 
   useEffect(() => { void load(); }, [scope]);
   useEffect(() => { setFilter(new URLSearchParams(location.search).get("status") ?? ""); }, [location.search]);
+  useEffect(() => {
+    if (!notifiedTicket) { openedNotification.current = 0; return; }
+    if (openedNotification.current === notifiedTicket) return;
+    const item = items.find(ticket => ticket.id === notifiedTicket);
+    if (item) openedNotification.current = notifiedTicket;
+    if (item && selectedId !== item.id) {
+      setSelectedId(item.id);
+      setDraft(draftFor(item));
+      setSearch("");
+      setPriorityFilter("");
+      setSuccess("");
+    }
+  }, [notifiedTicket, items]);
 
   const selected = items.find((item) => item.id === selectedId) ?? null;
   const visible = useMemo(() => items.filter((item) => {
+    if (item.id === notifiedTicket && item.id === selectedId) return true;
+    if (priorityFilter && item.priority !== priorityFilter) return false;
     if (filter === "active" ? ["RESOLVED", "CLOSED"].includes(item.status) : filter === "done" ? !["RESOLVED", "CLOSED"].includes(item.status) : filter === "URGENT" ? item.priority !== "URGENT" : filter && item.status !== filter) return false;
     const haystack = [item.ticketCode, item.requesterName, item.requesterEmail, item.subject, item.listingTitle].join(" ").toLocaleLowerCase("vi");
     return haystack.includes(search.trim().toLocaleLowerCase("vi"));
-  }), [items, filter, search]);
+  }), [items, filter, search, priorityFilter, notifiedTicket, selectedId]);
   const stats = useMemo(() => ({
     open: items.filter((item) => item.status === "OPEN").length,
     doing: items.filter((item) => item.status === "IN_PROGRESS").length,
@@ -131,6 +150,8 @@ export default function SupportConsolePage() {
       </div>
       {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {success && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{success}</p>}
+      {notifiedTicket > 0 && !loading && !error && !items.some(ticket => ticket.id === notifiedTicket) &&
+        <p role="status" className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">Không tìm thấy yêu cầu hỗ trợ này.</p>}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
           ["Mới tiếp nhận", stats.open, Headphones, "OPEN"],
@@ -155,6 +176,10 @@ export default function SupportConsolePage() {
                 placeholder="Mã ticket, tên, email, chủ đề..." aria-label="Tìm yêu cầu hỗ trợ"
                 className="w-full px-3 py-2.5 text-sm outline-none" />
             </div>
+              <select aria-label="Lọc mức ưu tiên" className="rounded-lg border bg-white px-3 py-2 text-sm" value={priorityFilter} onChange={event => setPriorityFilter(event.target.value)}>
+                <option value="">Mọi mức ưu tiên</option>
+                {priorities.map(value => <option key={value} value={value}>{priorityNames[value]}</option>)}
+              </select>
             <select value={filter} onChange={(event) => setFilter(event.target.value)}
               aria-label="Lọc trạng thái yêu cầu" className="mt-3 w-full rounded-lg border bg-white px-3 py-2 text-sm">
               <option value="">Tất cả trạng thái</option>

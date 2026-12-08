@@ -67,4 +67,18 @@ class SupportTicketWorkflowTest {
         assertEquals("Đã xác minh ảnh xe và xử lý báo cáo", ticket.getResolutionNote());
         verify(jdbc).update(contains("support_ticket_events"), any(), eq("manager"), eq("IN_PROGRESS"), eq("RESOLVED"), any(), eq(true));
     }
+
+    @Test
+    void updatingResolvedTicketPriorityPreservesOriginalResolutionTimestamp() {
+        SupportTicket resolved = ticket("RESOLVED");
+        var original = java.time.LocalDateTime.of(2026, 12, 1, 9, 30);
+        resolved.setResolvedAt(original);
+        resolved.setResolutionNote("Recorded result for the customer");
+
+        service.update(1L, new SupportTicketUpdateRequest("RESOLVED", "URGENT", null, null, null, null), actor);
+
+        assertEquals(original, resolved.getResolvedAt());
+        assertEquals("URGENT", resolved.getPriority());
+        assertEquals("Recorded result for the customer", resolved.getResolutionNote());
+    }
 }

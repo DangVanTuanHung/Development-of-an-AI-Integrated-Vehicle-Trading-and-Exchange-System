@@ -645,6 +645,28 @@ async function nativeInput(tree, label, value) { await act(async () => { const f
     assert.equal(opened, '/exchanges?request=ex1'); assert.ok(calls.some(call => call.url === '/notifications/1/read' && call.method === 'PATCH'));
     await dispose(tree);
   });
+  await test('support notification targets open the selected customer and staff ticket', async () => {
+    const base = { requesterName: 'Khách thử', requesterEmail: 'buyer@example.test', message: 'Nội dung yêu cầu', priority: 'NORMAL' };
+    const ordinary = { ...base, id: 1, ticketCode: 'MX-1', subject: 'Yêu cầu A', status: 'OPEN' };
+    const target = { ...base, id: 2, ticketCode: 'MX-2', subject: 'Yêu cầu B', status: 'WAITING_CUSTOMER', customerReply: 'Cần thêm thông tin' };
+    handle = async (url, _, options) => url.endsWith('/support-tickets/2') ? { ...target, priority: options.body.priority } : [ordinary, target];
+    const customer = await render(Support, { token: 'customer', profile: null, ticketId: '2' });
+    const titles = customer.root.findAllByType('Text').map(text);
+    assert.ok(titles.indexOf('Yêu cầu B') < titles.indexOf('Yêu cầu A'));
+    assert.ok(titles.includes('Yêu cầu đang xem'));
+    await dispose(customer);
+    const staff = await render(StaffSupport, { token: 'manager', scope: 'manager', ticketId: '2' });
+    await act(async () => {
+      staff.root.findAllByType(Choices).find(node => node.props.label === 'Mức ưu tiên').props.onChange('HIGH');
+      await flush();
+    });
+    await action(staff, 'Lưu xử lý');
+    const update = calls.find(call => call.url === '/manager/support-tickets/2');
+    assert.equal(update.body.priority, 'HIGH');
+    assert.equal(update.body.status, 'WAITING_CUSTOMER');
+    await dispose(staff);
+  });
+
   await test('support creates tickets and accepts additional information only when requested', async () => {
     handle = async (url, _, options) => url.endsWith('/mine') ? [] : { id: 1, ticketCode: 'SUP-1', subject: 'Tải ảnh', message: 'Mô tả lỗi tải ảnh', status: options.body?.requesterName ? 'WAITING_CUSTOMER' : 'IN_PROGRESS' };
     const tree = await render(Support, { token: 'test', profile: { username: 'QA', email: 'qa@example.invalid' } });
