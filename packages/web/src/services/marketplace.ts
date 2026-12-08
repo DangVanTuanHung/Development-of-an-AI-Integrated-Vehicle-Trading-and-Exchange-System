@@ -2,14 +2,64 @@ import { apiClient } from "@ebike/shared-code/api";
 import { API_BASE_URL } from "@ebike/shared-code/config";
 
 export type MarketplaceCategory = { id: number; name: string; slug: string; parentId: number | null };
+export type MarketplaceBrand = { id: number; name: string; slug: string };
+export type MarketplaceModel = { id: number; name: string; slug: string; brandId: number; categoryId: number };
+export type MarketplaceSellerSummary = {
+  verified: boolean;
+  soldCount: number;
+  activeCount: number;
+  responseRate: number | null;
+  responseSampleSize: number;
+  lastReplyAt: string | null;
+  averageRating: number | null;
+  reviewCount: number;
+};
+export type MarketplaceSellerProfile = {
+  id: number;
+  name: string;
+  avatarUrl: string | null;
+  memberSince: string;
+  listingLocation: string | null;
+  summary: MarketplaceSellerSummary;
+  following: boolean;
+  followerCount: number;
+  listings: Array<{ publicId: string; title: string; price: number; status: string; imageUrl: string | null; province: string; district: string | null; publishedAt: string | null }>;
+  reviews: Array<{ publicId: string; reviewerName: string; reviewerAvatarUrl: string | null; rating: number; tag: string | null; comment: string; listingTitle: string | null; createdAt: string }>;
+  reviewableTransactions: Array<{ publicId: string; kind: "SALE" | "EXCHANGE"; listingTitle: string }>;
+};
+export type ListingReportReason = "WRONG_INFORMATION" | "FAKE_LISTING" | "DUPLICATE_LISTING" | "INAPPROPRIATE_CONTENT" | "SUSPECTED_FRAUD" | "OTHER";
+export const listingReportReasonLabels: Record<ListingReportReason, string> = {
+  WRONG_INFORMATION: "Thông tin xe không đúng",
+  FAKE_LISTING: "Tin đăng giả hoặc xe không tồn tại",
+  DUPLICATE_LISTING: "Tin đăng trùng lặp",
+  INAPPROPRIATE_CONTENT: "Hình ảnh hoặc nội dung không phù hợp",
+  SUSPECTED_FRAUD: "Có dấu hiệu lừa đảo",
+  OTHER: "Lý do khác",
+};
+export type MarketplaceListingReport = {
+  id: number;
+  listingPublicId: string;
+  listingTitle: string;
+  listingStatus: string;
+  reasonCode: ListingReportReason;
+  details: string;
+  evidenceUrl: string | null;
+  status: "OPEN" | "RESOLVED" | "DISMISSED";
+  resolution: "HIDE" | "ACKNOWLEDGE" | "DISMISS" | null;
+  resolutionNote: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+};
 export type MarketplaceListing = {
   id: number;
   publicId: string;
   sellerId: number;
   sellerName: string;
   sellerPhone?: string;
+  sellerAvatarUrl?: string | null;
   categoryId: number;
   brandId: number | null;
+  modelId: number | null;
   title: string;
   slug: string;
   description: string;
@@ -42,15 +92,25 @@ export type MarketplaceListing = {
   createdAt: string;
 };
 export type MarketplaceMessage = { publicId: string; senderId: number; senderName: string; messageType: "TEXT" | "IMAGE" | "VIDEO" | "DOCUMENT" | "LOCATION"; content?: string; attachmentUrl?: string; fileName?: string; mimeType?: string; latitude?: string; longitude?: string; read?: boolean; createdAt: string };
-export type MarketplaceConversation = { publicId: string; listingPublicId: string; listingTitle: string; listingImageUrl?: string; listingPrice?: number; otherName: string; otherAvatarUrl?: string; lastMessage?: string; lastMessageAt?: string; unreadCount: number };
+export type MarketplaceConversation = { publicId: string; listingPublicId: string; listingTitle: string; listingImageUrl?: string; listingPrice?: number; otherName: string; otherAvatarUrl?: string; otherPhone?: string | null; lastMessage?: string; lastMessageAt?: string; unreadCount: number };
 export type MarketplaceDraftAdvice = { title: string; description: string; suggestedPrice?: number; priceLow?: number; priceHigh?: number; completeness: number; missing: string[]; aiUsed: boolean };
 export type MarketplaceVisionResult = { visionAvailable: boolean; title?: string; description?: string; categorySlug?: string; brand?: string; model?: string; variant?: string; manufactureYear?: number; registrationYear?: number; mileageKm?: number; exteriorColor?: string; fuelType?: string; transmission?: string; engineCapacityCc?: number; rangeKm?: number; seats?: number; origin?: string; condition?: string; confidence: number; detectedFeatures: string[]; imageFeedback: string[]; requiredFields: string[] };
 
 export const marketplaceAPI = {
   categories: async () => (await apiClient.get<MarketplaceCategory[]>("/marketplace/categories")).data,
+    brands: async () => (await apiClient.get<MarketplaceBrand[]>("/marketplace/brands")).data,
+    models: async () => (await apiClient.get<MarketplaceModel[]>("/marketplace/models")).data,
   listings: async () => (await apiClient.get<MarketplaceListing[]>("/marketplace/listings")).data,
   ownListings: async () => (await apiClient.get<MarketplaceListing[]>("/marketplace/seller/listings")).data,
   detail: async (publicId: string) => (await apiClient.get<MarketplaceListing>(`/marketplace/listings/${publicId}`)).data,
+  sellerSummary: async (publicId: string) =>
+    (await apiClient.get<MarketplaceSellerSummary>(`/marketplace/listings/${publicId}/seller-summary`)).data,
+  sellerProfile: async (sellerId: number | string) =>
+    (await apiClient.get<MarketplaceSellerProfile>(`/marketplace/sellers/${sellerId}`)).data,
+  reviewSeller: async (sellerId: number | string, payload: { transactionPublicId: string; kind: "SALE" | "EXCHANGE"; rating: number; tag?: string; comment: string }) =>
+    (await apiClient.post<{ created: boolean }>(`/marketplace/sellers/${sellerId}/reviews`, payload)).data,
+  toggleSellerFollow: async (sellerId: number | string) =>
+    (await apiClient.post<{ following: boolean; followerCount: number }>(`/marketplace/sellers/${sellerId}/follow`)).data,
   editListing: async (id: string, payload: Record<string, unknown>) =>
     (await apiClient.post<MarketplaceListing>(`/marketplace/listings/${id}/edit`, payload)).data,
   removeListingImage: async (id: string, url: string) =>
@@ -75,13 +135,14 @@ export const marketplaceAPI = {
     (await apiClient.get<{ favorite: boolean }>(`/marketplace/listings/${listingId}/favorite`)).data,
   favoriteListings: async () =>
     (await apiClient.get<MarketplaceListing[]>("/marketplace/favorites")).data,
-  reportListing: async (listingId: string, reason: string) =>
-    (await apiClient.post<{ reported: boolean }>(`/marketplace/listings/${listingId}/report`, { reason })).data,
+  reportListing: async (listingId: string, payload: { reasonCode: ListingReportReason; details: string; evidenceUrl?: string }) =>
+    (await apiClient.post<{ reported: boolean; duplicate: boolean; reportId: number }>(`/marketplace/listings/${listingId}/report`, payload)).data,
+  myReports: async () => (await apiClient.get<MarketplaceListingReport[]>("/marketplace/reports/mine")).data,
   assistDraft: async (payload: Record<string, unknown>) =>
     (await apiClient.post<MarketplaceDraftAdvice>("/marketplace/advisor/draft", payload)).data,
   analyzeMedia: async (files: File[]) => {
     const body = new FormData(); files.slice(0, 4).forEach((file) => body.append("files", file));
-    return (await apiClient.post<MarketplaceVisionResult>("/marketplace/advisor/analyze-media", body, { timeout: 50000 })).data;
+    return (await apiClient.post<MarketplaceVisionResult>("/marketplace/advisor/analyze-media", body, { timeout: 110000 })).data;
   },
   openConversation: async (listingId: string) =>
     (await apiClient.post<{ publicId: string; listingTitle: string }>(`/marketplace/listings/${listingId}/conversation`)).data,

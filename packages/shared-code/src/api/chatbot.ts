@@ -1,6 +1,6 @@
 import { apiClient } from "./client";
 import { API_ENDPOINTS } from "./endpoints";
-import type { ChatbotAdvisorResponse, ChatResponse, Message } from "../types";
+import type { ChatbotAdvisorResponse, ChatbotConversationSummary, ChatbotHistoryMessage, ChatResponse } from "../types";
 
 export const chatbotAPI = {
   sendMessage: async (content: string, chatId?: string) => {
@@ -16,11 +16,12 @@ export const chatbotAPI = {
     } satisfies ChatResponse;
   },
   askAdvisor: async (message: string, chatId?: string, context?: { page?: string; currentVehicleId?: string; conversationId?: string }) => {
-    const response = await apiClient.post<ChatbotAdvisorResponse>(API_ENDPOINTS.chat.message, { message, chatId, ...context }, { timeout: 10000 });
+    const response = await apiClient.post<ChatbotAdvisorResponse>(API_ENDPOINTS.chat.message, { message, chatId, ...context }, { timeout: 35000 });
     return response.data;
   },
-  getHistory: async () => {
-    const response = await apiClient.get<Message[]>(API_ENDPOINTS.chat.history);
-    return response.data;
-  }
+  listConversations: async () => (await apiClient.get<ChatbotConversationSummary[]>(API_ENDPOINTS.chat.conversations)).data,
+  getConversation: async (chatId: string) => (await apiClient.get<ChatbotHistoryMessage[]>(`${API_ENDPOINTS.chat.conversations}/${encodeURIComponent(chatId)}`)).data,
+  importConversation: async (chatId: string, messages: Pick<ChatbotHistoryMessage, "role" | "text" | "recommendations" | "sources">[]) => {
+    await apiClient.post(`${API_ENDPOINTS.chat.conversations}/import`, { chatId, messages });
+  },
 };

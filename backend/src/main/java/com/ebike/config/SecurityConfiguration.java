@@ -55,19 +55,31 @@ public class SecurityConfiguration {
                     "/auth/login/**",
                     "/auth/logout",
                     "/auth/session",
+                    "/auth/password-reset/request",
+                    "/auth/password-reset/confirm",
                     "/health/**",
                     "/media/**",
                     "/error"
                 ).permitAll()
                 .requestMatchers(HttpMethod.GET, "/products/**").hasAuthority(PermissionConstants.Guest.PRODUCT_VIEW)
-                .requestMatchers(HttpMethod.GET, "/marketplace/favorites", "/marketplace/listings/*/favorite").authenticated()
-                .requestMatchers(HttpMethod.GET, "/marketplace/categories", "/marketplace/listings/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/marketplace/favorites", "/marketplace/listings/*/favorite", "/marketplace/reports/mine").authenticated()
+                .requestMatchers(HttpMethod.GET, "/marketplace/listings/*/statistics").authenticated()
+                .requestMatchers(HttpMethod.POST, "/marketplace/listings/*/engagement").permitAll()
+                .requestMatchers(HttpMethod.POST, "/marketplace/listings/*/manage/*").authenticated()
+                .requestMatchers(HttpMethod.GET, "/marketplace/community/comments/*", "/marketplace/discovery/search", "/marketplace/discovery/compare").permitAll()
+                .requestMatchers("/marketplace/community/**", "/marketplace/discovery/**", "/support/tickets/*/messages").authenticated()
+                .requestMatchers(HttpMethod.GET, "/marketplace/sellers/*/reputation", "/marketplace/sellers/*/listings", "/marketplace/sellers/*/follow").permitAll()
+                .requestMatchers("/marketplace/sellers/*/follow").authenticated()
+                .requestMatchers(HttpMethod.GET, "/marketplace/categories", "/marketplace/brands", "/marketplace/models", "/marketplace/listings/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/marketplace/seller/**").authenticated()
                 .requestMatchers(HttpMethod.POST, "/marketplace/listings").authenticated()
                 .requestMatchers(HttpMethod.POST, "/marketplace/listings/*/images").authenticated()
                 .requestMatchers(HttpMethod.POST, "/marketplace/listings/*/publish", "/marketplace/listings/*/edit", "/marketplace/listings/*/withdraw", "/marketplace/listings/*/remove-image").authenticated()
                 .requestMatchers(HttpMethod.POST, "/marketplace/listings/*/favorite", "/marketplace/listings/*/report").authenticated()
                 .requestMatchers(HttpMethod.POST, "/marketplace/advisor/draft", "/marketplace/advisor/analyze-media").authenticated()
+                .requestMatchers(HttpMethod.GET, "/marketplace/appointments/mine").authenticated()
+                .requestMatchers(HttpMethod.POST, "/marketplace/listings/*/appointments").authenticated()
+                .requestMatchers(HttpMethod.PATCH, "/marketplace/appointments/*").authenticated()
                 .requestMatchers("/marketplace/conversations/**", "/marketplace/listings/*/conversation").authenticated()
                 .requestMatchers("/marketplace/offers/**", "/marketplace/transactions/**", "/marketplace/payments/**", "/marketplace/listings/*/offers").authenticated()
                 .requestMatchers(HttpMethod.POST, "/products/*/reviews").authenticated()

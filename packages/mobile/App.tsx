@@ -1,23 +1,20 @@
-import { Provider } from "react-redux";
-import { SafeAreaView, StatusBar, StyleSheet } from "react-native";
-import { createAppStore } from "@ebike/shared-code/redux";
-import Navigation from "./Navigation";
-
-const store = createAppStore();
+import { StatusBar, StyleSheet } from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import NativeApp from "./src/NativeApp";
 
 const App = () => (
-  <Provider store={store}>
-    <SafeAreaView style={styles.container}>
+  <SafeAreaProvider>
+    <SafeAreaView edges={["top", "bottom"]} style={styles.container}>
       <StatusBar barStyle="dark-content" />
-      <Navigation />
+      <NativeApp />
     </SafeAreaView>
-  </Provider>
+  </SafeAreaProvider>
 );
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f4f7fb"
+    backgroundColor: "#fff8f5"
   }
 });
 

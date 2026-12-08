@@ -1,5 +1,6 @@
 import AdminVehicleCatalogPage from "../pages/admin/AdminVehicleCatalogPage";
 import MarketplaceOperationsPage from "../pages/manager/MarketplaceOperationsPage";
+import MarketplaceReportsPage from "../pages/manager/MarketplaceReportsPage";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 
 // Layouts
@@ -11,7 +12,6 @@ import Layout from "../components/common/Layout";
 // Pages
 import AdminDashboardPage from "../pages/admin/AdminDashboardPremiumPage";
 import AdminAccountsAccessPage from "../pages/admin/AdminAccountsAccessPage";
-import AdminPricingPromotionsPage from "../pages/admin/AdminPricingPromotionsPage";
 import ChatbotPage from "../pages/ChatbotPage";
 import CheckoutPage from "../pages/CheckoutPage";
 import FavoritesPage from "../pages/UnifiedFavoritesPage";
@@ -22,22 +22,24 @@ import PaymentReturnPage from "../pages/PaymentReturnPage";
 import ProductDetailPage from "../pages/ProductDetailPage";
 import ProductsPage from "../pages/ProductsPage";
 import CompareProductsPage from "../pages/CompareProductsPage";
+import CompareListingsPage from "../pages/CompareListingsPage";
+import VehicleViewingsPage from "../pages/VehicleViewingsPage";
+import VehicleExchangePage from "../pages/VehicleExchangePage";
 import SignupPage from "../pages/SignupPage";
 import SupportPage from "../pages/SupportPagePremium";
 import SupportConsolePage from "../pages/SupportConsolePage";
 import InformationPage from "../pages/InformationPage";
 import MarketplaceBrowsePage from "../pages/MarketplaceBrowsePage";
 import MarketplaceListingDetailPage from "../pages/MarketplaceListingDetailPage";
+import MarketplaceSellerProfilePage from "../pages/MarketplaceSellerProfilePage";
+import MarketplaceMyReportsPage from "../pages/MarketplaceMyReportsPage";
 import PostListingPage from "../pages/GuidedPostListingPage";
 import MarketplaceDealsPage from "../pages/MarketplaceDealsPage";
 import MarketplaceMessagesPage from "../pages/MarketplaceMessagesPage";
-import CustomerDashboardPage from "../pages/customer/CustomerDashboardRealPage";
-import CustomerOrdersPage from "../pages/customer/CustomerOrdersSafePage";
-import CustomerOrderDetailPage from "../pages/customer/CustomerOrderDetailPage";
 import CustomerNotificationsPage from "../pages/customer/CustomerNotificationsPage";
-import CustomerPaymentHistoryPage from "../pages/customer/CustomerPaymentHistoryPage";
 import CustomerProfilePage from "../pages/customer/CustomerProfilePage";
 import ManagerProductsPage from "../pages/manager/ManagerProductsPage";
+import MyListingsDashboard from "../pages/manager/MyListingsDashboard";
 
 const router = createBrowserRouter([
   {
@@ -53,9 +55,11 @@ const router = createBrowserRouter([
       { path: "models", element: <MarketplaceBrowsePage /> },
       { path: "store", element: <ProductsPage /> },
       { path: "listing/:id", element: <MarketplaceListingDetailPage /> },
+      { path: "my-reports", element: <MarketplaceMyReportsPage /> },
+      { path: "seller/:sellerId", element: <MarketplaceSellerProfilePage /> },
       { path: "sell", element: <PostListingPage /> },
       { path: "sell/:id/edit", element: <PostListingPage /> },
-      { path: "my-listings", element: <div className="mx-auto max-w-7xl px-5 pb-20 pt-32"><ManagerProductsPage /></div> },
+      { path: "my-listings", element: <div className="mx-auto max-w-7xl px-4 pb-20 pt-28 sm:px-6"><MyListingsDashboard /></div> },
       { path: "deals", element: <MarketplaceDealsPage /> },
       { path: "messages", element: <MarketplaceMessagesPage /> },
       { path: "product/:id", element: <ProductDetailPage /> },
@@ -67,26 +71,23 @@ const router = createBrowserRouter([
       { path: "support", element: <SupportPage /> },
       { path: "info/:slug", element: <InformationPage /> },
       { path: "compare", element: <CompareProductsPage /> },
-      { path: "chatbot", element: <ChatbotPage /> }
-    ]
-  },
-  {
-    path: "/customer",
-    element: <Layout />,
-    errorElement: <NotFoundPage />,
-    children: [
+      { path: "compare-listings", element: <CompareListingsPage /> },
+      { path: "viewings", element: <VehicleViewingsPage /> },
+      { path: "exchanges", element: <VehicleExchangePage /> },
       {
-        path: "",
         element: <CustomerLayout />,
         children: [
-          { index: true, element: <CustomerDashboardPage /> },
-          { path: "orders", element: <CustomerOrdersPage /> },
-          { path: "orders/:id", element: <CustomerOrderDetailPage /> },
-          { path: "payments", element: <CustomerPaymentHistoryPage /> },
-          { path: "notifications", element: <CustomerNotificationsPage /> },
-          { path: "profile", element: <CustomerProfilePage /> }
+          { path: "profile", element: <CustomerProfilePage /> },
+          { path: "notifications", element: <CustomerNotificationsPage /> }
         ]
-      }
+      },
+      { path: "customer", element: <Navigate to="/profile" replace /> },
+      { path: "customer/profile", element: <Navigate to="/profile" replace /> },
+      { path: "customer/notifications", element: <Navigate to="/notifications" replace /> },
+      { path: "customer/orders", element: <Navigate to="/deals" replace /> },
+      { path: "customer/orders/:id", element: <Navigate to="/deals" replace /> },
+      { path: "customer/payments", element: <Navigate to="/deals" replace /> },
+      { path: "chatbot", element: <ChatbotPage /> }
     ]
   },
   {
@@ -96,10 +97,10 @@ const router = createBrowserRouter([
     children: [
       { path: "listings", element: <MarketplaceOperationsPage view="listings" /> },
       { path: "transactions", element: <MarketplaceOperationsPage view="transactions" /> },
-      { path: "reports", element: <MarketplaceOperationsPage view="reports" /> },
+      { path: "reports", element: <MarketplaceReportsPage /> },
 
       { index: true, element: <AdminDashboardPage /> },
-      { path: "pricing", element: <AdminPricingPromotionsPage /> },
+      { path: "pricing", element: <Navigate to="/admin" replace /> },
       { path: "catalog", element: <AdminVehicleCatalogPage /> },
       { path: "accounts", element: <AdminAccountsAccessPage /> },
       { path: "products", element: <Navigate to="/admin/listings" replace /> },
@@ -124,7 +125,7 @@ const router = createBrowserRouter([
       { path: "products", element: <ManagerProductsPage /> },
       { path: "products/new", element: <PostListingPage management /> },
       { path: "products/:id/edit", element: <PostListingPage management /> },
-      { path: "reports", element: <MarketplaceOperationsPage view="reports" /> },
+      { path: "reports", element: <MarketplaceReportsPage /> },
       { path: "support", element: <SupportConsolePage /> }
     ]
   },

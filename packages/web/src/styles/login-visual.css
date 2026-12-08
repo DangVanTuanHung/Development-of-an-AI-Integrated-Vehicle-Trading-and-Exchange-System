@@ -1,0 +1,84 @@
+/* Login-only artwork; keep the shared signup layout independent. */
+.auth-modern.login-marketplace > .login-showcase {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 780px;
+  background: #f7f3fc;
+  color: #30223f;
+}
+.auth-modern.login-marketplace > .login-showcase::after { content: none; }
+.login-showcase__image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 55%;
+  z-index: -3;
+}
+.login-showcase__shade {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: linear-gradient(180deg, rgba(250,247,255,.95) 0%, rgba(250,247,255,.62) 25%, transparent 43%, transparent 66%, rgba(250,247,255,.78) 84%, #f7f3fc 100%);
+}
+.login-showcase__heading { padding: 108px 44px 0; }
+.login-showcase__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 10px;
+  letter-spacing: .2em;
+  font-weight: 700;
+  color: #6b587d;
+}
+.login-showcase__eyebrow > span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #138574;
+  box-shadow: 0 0 16px #b2eadf;
+}
+.login-showcase__heading h1 {
+  margin: 20px 0 14px;
+  font-family: 'Manrope', sans-serif;
+  font-size: clamp(34px, 3.2vw, 58px);
+  line-height: 1.13;
+  font-weight: 800;
+  letter-spacing: -.045em;
+}
+.login-showcase__heading h1 > span { color: #7c3aed; }
+.login-showcase__heading > p { color: #62596f; font-size: 14px; line-height: 1.7; }
+.login-showcase__footer { padding: 0 36px 32px; margin-top: 300px; }
+.login-showcase__ai {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 19px;
+  border: 1px solid rgba(124,58,237,.16);
+  border-radius: 20px;
+  background: linear-gradient(120deg, rgba(255,255,255,.92), rgba(240,253,250,.88));
+  backdrop-filter: blur(16px);
+}
+.login-showcase__ai-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: #eee5ff;
+  color: #7c3aed;
+}
+.login-showcase__ai strong { font-size: 14px; font-weight: 700; }
+.login-showcase__ai p { margin: 5px 0 0; font-size: 12px; line-height: 1.6; color: #62596f; }
+.login-showcase__tags { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-top: 20px; }
+.login-showcase__tags > span { display: inline-flex; align-items: center; gap: 8px; color: #62596f; font-size: 11px; }
+.login-showcase__tags svg { color: #167a70; }
+@media (max-width: 1023px) {
+  .auth-modern.login-marketplace > .login-showcase { display: none; }
+}
