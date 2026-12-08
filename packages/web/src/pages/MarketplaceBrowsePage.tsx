@@ -15,7 +15,7 @@ const conditionLabel: Record<string, string> = { NEW: "Mới", LIKE_NEW: "Như m
 const MarketplaceBrowsePage = () => {
   const location = useLocation();
   const [, setSearchParams] = useSearchParams();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [listings, setListings] = useState<MarketplaceListing[]>([]);
   const [categories, setCategories] = useState<MarketplaceCategory[]>([]);
   const [brands, setBrands] = useState<MarketplaceBrand[]>([]);
@@ -28,7 +28,11 @@ const MarketplaceBrowsePage = () => {
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const [favoritePending, setFavoritePending] = useState<Set<string>>(new Set());
   const [favoriteError, setFavoriteError] = useState("");
-  const favoriteRequests = useRef(new Set<string>());
+  const favoriteRequests = useRef(new Map<string, number>());
+  const favoriteVersion = useRef(0);
+  const accountId = user?.id == null ? 0 : Number(user.id);
+  const currentAccount = useRef(accountId);
+  currentAccount.current = accountId;
 
   useEffect(() => { setDraft(applied); setFilterError(""); }, [applied]);
   useEffect(() => {
@@ -74,22 +78,24 @@ const MarketplaceBrowsePage = () => {
   }, [loadAttempt]);
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      setFavoriteIds(new Set());
-      return;
-    }
+    setFavoriteIds(new Set());
+    setFavoritePending(new Set());
+    setFavoriteError("");
+    favoriteVersion.current++;
+    if (!isAuthenticated) return;
     let active = true;
     const sync = () => {
       if (document.visibilityState !== "visible") return;
+      const snapshot = favoriteVersion.current;
       void marketplaceAPI.favoriteListings().then((items) => {
-        if (active) setFavoriteIds(new Set(items.map((item) => item.publicId)));
+        if (active && snapshot === favoriteVersion.current) setFavoriteIds(new Set(items.map((item) => item.publicId)));
       }).catch(() => undefined);
     };
     sync();
     const interval = window.setInterval(sync, 30000);
     window.addEventListener("focus", sync);
     return () => { active = false; window.clearInterval(interval); window.removeEventListener("focus", sync); };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, accountId]);
 
   useEffect(() => {
     if (location.hash !== "#vehicle-search") return;
@@ -103,24 +109,31 @@ const MarketplaceBrowsePage = () => {
 
   const toggleFavorite = async (event: MouseEvent, item: MarketplaceListing) => {
     event.preventDefault(); event.stopPropagation();
+    setFavoriteIds(new Set());
+    setFavoritePending(new Set());
+    setFavoriteError("");
+    favoriteVersion.current++;
     if (!isAuthenticated) { window.location.href = "/auth"; return; }
     const id = item.publicId;
-    if (favoriteRequests.current.has(id)) return;
-    favoriteRequests.current.add(id);
+    if (favoriteRequests.current.get(id) === accountId) return;
+    favoriteRequests.current.set(id, accountId);
+    favoriteVersion.current++;
     setFavoriteError("");
     setFavoritePending(current => new Set(current).add(id));
     try {
       const result = await marketplaceAPI.setFavorite(id, !favoriteIds.has(id));
+      if (accountId !== currentAccount.current) return;
+      favoriteVersion.current++;
       setFavoriteIds(current => {
         const next = new Set(current);
         result.saved ? next.add(id) : next.delete(id);
         return next;
       });
     } catch {
-      setFavoriteError("Không thể cập nhật yêu thích. Hãy thử lại.");
+      if (accountId === currentAccount.current) setFavoriteError("Không thể cập nhật yêu thích. Hãy thử lại.");
     } finally {
-      favoriteRequests.current.delete(id);
-      setFavoritePending(current => { const next = new Set(current); next.delete(id); return next; });
+      if (favoriteRequests.current.get(id) === accountId) favoriteRequests.current.delete(id);
+      if (accountId === currentAccount.current) setFavoritePending(current => { const next = new Set(current); next.delete(id); return next; });
     }
   };
   const visible = useMemo(() => filterMarketplaceListings(listings, categories, applied), [listings, categories, applied]);
