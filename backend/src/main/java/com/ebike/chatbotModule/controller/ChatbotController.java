@@ -6,10 +6,7 @@ import com.ebike.chatbotModule.dto.response.ChatbotResponse;
 import com.ebike.chatbotModule.service.ChatbotService;
 import com.ebike.chatbotModule.service.ChatbotHistoryService;
 import com.ebike.chatbotModule.service.ChatbotConversationService;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.UUID;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -34,16 +31,13 @@ public class ChatbotController {
 
     @PostMapping("/ask")
     public ChatbotResponse ask(Authentication auth, @RequestBody ChatbotAskRequest request) {
-        ChatbotAskRequest effective = request;
-        if (signedIn(auth) && request != null && request.chatId() != null && !request.chatId().isBlank()) {
-            String scopedId = UUID.nameUUIDFromBytes((auth.getName().length() + ":" + auth.getName() + request.chatId()).getBytes(StandardCharsets.UTF_8)).toString();
-            conversation.seed(scopedId, history.messages(auth.getName(), request.chatId()).stream()
+        ChatbotAskRequest effective = ChatSessionScope.scope(request, auth);
+        if (ChatSessionScope.signedIn(auth) && effective != null && effective.chatId() != null) {
+            conversation.seed(effective.chatId(), history.messages(auth.getName(), request.chatId()).stream()
                 .map(row -> new ChatbotConversationService.Turn(row.role(), row.text())).toList());
-            effective = new ChatbotAskRequest(request.message(), request.content(), scopedId, request.page(),
-                request.currentVehicleId(), request.currentUserId(), request.conversationId());
         }
         ChatbotResponse response = chatbotService.ask(effective);
-        if (signedIn(auth)) history.record(auth.getName(), request, response);
+        if (ChatSessionScope.signedIn(auth)) history.record(auth.getName(), request, response);
         return response;
     }
 
@@ -60,10 +54,6 @@ public class ChatbotController {
     @PostMapping("/conversations/import")
     public void importHistory(Authentication auth, @RequestBody ChatbotHistoryService.ImportRequest request) {
         history.importHistory(auth.getName(), request);
-    }
-
-    private boolean signedIn(Authentication auth) {
-        return auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken);
     }
 
     @PostMapping("/debug")
