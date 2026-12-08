@@ -1,3 +1,4 @@
+import type { SavedMarketplaceSearch } from "../../../shared-code/src/utils/marketplaceSavedSearch";
 import type { ListingManagementAction, ListingManagementStatistics } from "../../../shared-code/src/utils/marketplaceListingManagement";
 import type { MarketplaceCounterOffer, MarketplaceOffer } from "../../../shared-code/src/utils/marketplaceOfferNegotiation";
 import type { MarketplaceTradeDetail } from "../../../shared-code/src/utils/marketplaceTradeDetail";
@@ -65,6 +66,12 @@ export const marketplaceAPI = {
     brands: async () => (await apiClient.get<MarketplaceBrand[]>("/marketplace/brands")).data,
     models: async () => (await apiClient.get<MarketplaceModel[]>("/marketplace/models")).data,
   listings: async () => (await apiClient.get<MarketplaceListing[]>("/marketplace/listings")).data,
+  savedSearches: async (signal?: AbortSignal) =>
+    (await apiClient.get<SavedMarketplaceSearch[]>("/marketplace/discovery/saved", { signal })).data,
+  saveSearch: async (name: string, filters: Record<string, string>) =>
+    (await apiClient.post("/marketplace/discovery/saved", { name, filters })).data,
+  removeSearch: async (id: number) =>
+    (await apiClient.delete("/marketplace/discovery/saved/" + id)).data,
   ownListings: async () => (await apiClient.get<MarketplaceListing[]>("/marketplace/seller/listings")).data,
   detail: async (publicId: string) => (await apiClient.get<MarketplaceListing>(`/marketplace/listings/${publicId}`)).data,
   sellerSummary: async (publicId: string) =>
