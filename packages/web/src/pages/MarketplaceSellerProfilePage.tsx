@@ -26,6 +26,11 @@ function Stars({ value, size = 15 }: { value: number; size?: number }) {
 
 export default function MarketplaceSellerProfilePage() {
   const { sellerId } = useParams();
+  const { user, isAuthenticated } = useAuth();
+  return <SellerProfile key={`${sellerId || ""}:${isAuthenticated ? user?.id ?? "signed-in" : "public"}`} sellerId={sellerId} />;
+}
+
+function SellerProfile({ sellerId }: { sellerId?: string }) {
   const navigate = useNavigate();
   const { user, isAuthenticated } = useAuth();
   const [profile, setProfile] = useState<MarketplaceSellerProfile | null>(null);
