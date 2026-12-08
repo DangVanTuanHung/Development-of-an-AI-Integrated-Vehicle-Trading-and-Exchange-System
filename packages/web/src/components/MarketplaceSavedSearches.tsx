@@ -42,8 +42,9 @@ export default function MarketplaceSavedSearches({ filters, categories, province
     }}>
       <input aria-label="Tên tìm kiếm" required maxLength={100} value={name} onChange={event => setName(event.target.value)}
         placeholder="Đặt tên cho bộ lọc hiện tại" className="rounded-lg border p-2 text-sm" />
-      <button type="submit" disabled={busy || !name.trim()} className="rounded-lg border p-2 text-sm font-bold text-violet-700">Lưu bộ lọc hiện tại</button>
+      <button type="submit" disabled={busy || !name.trim() || items.length >= 20 || Boolean(filters.category && !categories.length)} className="rounded-lg border p-2 text-sm font-bold text-violet-700">Lưu bộ lọc hiện tại</button>
     </form>
+    <p className="text-xs text-slate-500" role="status">{items.length}/20 bộ lọc đã lưu</p>
     <ul className="space-y-2">{items.map(item => <li key={item.id} className="flex items-center justify-between gap-3">
       <Link to={savedSearchLink(item, categories)} className="text-sm text-violet-700">{item.name}</Link>
       <button type="button" disabled={busy} aria-label={"Xóa tìm kiếm " + item.name} className="text-sm text-red-700"
