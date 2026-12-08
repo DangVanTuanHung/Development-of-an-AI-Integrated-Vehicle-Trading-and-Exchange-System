@@ -72,6 +72,18 @@ export default function MarketplaceTradeDetails({ id, viewerId, busy, onChange }
       <MarketplaceTradeDecisions trade={detail} viewerId={viewerId} busy={busy || saving || loading} run={run} />
       <MarketplaceTradeRefunds trade={detail} viewerId={viewerId} busy={busy || saving || loading} run={run} />
       <MarketplaceTradeEvidence transactionId={detail.publicId} evidence={detail.evidence ?? []} />
+      {detail.status === "DISPUTED" && (viewerId === detail.buyerId || viewerId === detail.sellerId) && (detail.evidence?.length ?? 0) < 8 &&
+        <label className="block text-sm font-semibold">Bổ sung bằng chứng tranh chấp
+          <input className="mt-1 block w-full" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={busy || saving || loading}
+            onChange={event => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) void run(async () => {
+                await marketplaceAPI.uploadHandoverEvidence(detail.publicId, file);
+                return marketplaceAPI.tradeDetail(detail.publicId);
+              });
+            }} />
+        </label>}
       <MarketplaceTradeHistory trade={detail} />
     </>}
   </section>;
