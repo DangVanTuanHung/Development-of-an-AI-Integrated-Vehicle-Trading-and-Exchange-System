@@ -251,12 +251,23 @@ public class MarketplaceListingService {
         if (reason == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Report reason is required");
         if (reason.length() > 2000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Lý do tối đa 2000 ký tự");
         if (listing.getSeller().getId().equals(reporter.getId())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không báo cáo tin của chính mình");
-        int inserted = jdbcTemplate.update("""
+        List<Long> inserted = jdbcTemplate.queryForList("""
             insert into marketplace.listing_reports(listing_id, reporter_id, reason, reason_code, evidence_url)
             values (?, ?, ?, ?, ?)
             on conflict (listing_id, reporter_id) where status='OPEN' do nothing
-            """, listing.getId(), reporter.getId(), reason, reasonCode, evidenceUrl);
-        return Map.of("reported", true, "duplicate", inserted == 0);
+            returning id
+            """, Long.class, listing.getId(), reporter.getId(), reason, reasonCode, evidenceUrl);
+        if (!inserted.isEmpty()) {
+            return Map.of("reported", true, "duplicate", false, "reportId", inserted.get(0));
+        }
+        List<Long> existing = jdbcTemplate.queryForList("""
+            select id from marketplace.listing_reports
+            where listing_id=? and reporter_id=?
+            order by (status='OPEN') desc, id desc
+            limit 1
+            """, Long.class, listing.getId(), reporter.getId());
+        return existing.isEmpty() ? Map.of("reported", true, "duplicate", true)
+            : Map.of("reported", true, "duplicate", true, "reportId", existing.get(0));
     }
 
     @Transactional
