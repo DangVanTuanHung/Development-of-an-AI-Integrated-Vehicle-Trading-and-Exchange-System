@@ -230,6 +230,10 @@ export default function NativeApp() {
     return () => { active = false; };
   }, [route.name, route.id, refresh, ready, token]);
   useEffect(() => { const listener = BackHandler.addEventListener("hardwareBackPress", () => { if (route.name === "web") return false; if (stack.length > 1) { back(); return true; } return false; }); return () => listener.remove(); }, [route.name, stack.length, back]);
+  useEffect(() => {
+    if (token && route.name === "detail" && detail && detail.publicId === route.id && ["PUBLISHED", "RESERVED", "SOLD", "EXCHANGED"].includes(detail.status))
+      void request("/marketplace/discovery/recent/" + detail.publicId, token, { method: "POST" }).catch(() => undefined);
+  }, [token, route.name, route.id, detail?.publicId, detail?.status]);
   const reload = () => setRefresh(value => value + 1);
   const run = async (action: () => Promise<void>) => { setBusy(true); setError(""); try { await action(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Thao tác không thành công."); } finally { setBusy(false); } };
 
