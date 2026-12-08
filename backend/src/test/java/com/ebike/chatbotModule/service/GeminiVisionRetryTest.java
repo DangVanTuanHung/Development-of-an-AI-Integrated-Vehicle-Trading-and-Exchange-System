@@ -2,9 +2,12 @@ package com.ebike.chatbotModule.service;
 
 import com.ebike.chatbotModule.config.GeminiChatProperties;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.client.*;
 import java.util.*;
@@ -45,6 +48,29 @@ class GeminiVisionRetryTest {
         assertNull(analyze(transport));
         verify(transport, times(2)).postForObject(anyString(), any(HttpEntity.class), eq(Map.class));
     }
+    @Test void visionCanUseItsOwnModelWhenTextIsDisabled() {
+        var properties = new GeminiChatProperties();
+        properties.setApiKey("test-placeholder");
+        properties.setEnabled(false);
+        Binder
+            .get(new MockEnvironment().withProperty("gemini.vision-enabled", "true"))
+            .bind("gemini", Bindable.ofInstance(properties));
+        properties.setVisionModel("gemini-3.1-flash-lite");
+
+        var transport = mock(RestTemplate.class);
+        var builder = mock(RestTemplateBuilder.class, RETURNS_SELF);
+        when(builder.build()).thenReturn(transport);
+        when(transport.postForObject(anyString(), any(HttpEntity.class), eq(Map.class)))
+            .thenReturn(Map.of("candidates", List.of(Map.of("finishReason", "STOP", "content",
+                Map.of("parts", List.of(Map.of("text", "{\"categorySlug\":\"xe-thuong-mai\"}")))))));
+
+        var client = new GeminiChatClient(properties, builder);
+        assertFalse(client.isConfigured());
+        assertEquals("{\"categorySlug\":\"xe-thuong-mai\"}", client.generateWithMedia("system", "identify vehicle",
+            List.of(new MockMultipartFile("files", "truck.jpg", "image/jpeg", new byte[]{1, 2, 3}))));
+        verify(transport).postForObject(contains("gemini-3.1-flash-lite:generateContent"), any(HttpEntity.class), eq(Map.class));
+    }
+
     @Test void doesNotRetryInvalidCredentials() {
         var transport = mock(RestTemplate.class);
         when(transport.postForObject(anyString(), any(HttpEntity.class), eq(Map.class)))
