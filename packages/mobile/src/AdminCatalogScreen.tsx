@@ -48,6 +48,9 @@ export default function AdminCatalogScreen({ token }: { token: string }) {
     if (!form.name.trim() || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(form.slug) || kind === "models" && (!form.brandId || !form.categoryId)) {
       setError("Nhập tên, mã hợp lệ và chọn hãng/loại xe cho dòng xe."); return;
     }
+    if (kind === "models" && form.active && (!brands.find(item => String(item.id) === form.brandId)?.active || !categories.find(item => String(item.id) === form.categoryId)?.active)) {
+      setError("Muốn kích hoạt dòng xe, hãy kích hoạt hãng và loại xe trước."); return;
+    }
     const captured = version.current;
     saveLock.current = true; setBusy(true); setError("");
     try {
@@ -71,7 +74,7 @@ export default function AdminCatalogScreen({ token }: { token: string }) {
       <Text style={s.name}>{form.id ? "Sửa danh mục" : "Thêm danh mục"}</Text>
       <Input editable={!busy} label="Tên" value={form.name} onChangeText={name => setForm({ ...form, name, slug: form.id || form.slug && form.slug !== slugify(form.name) ? form.slug : slugify(name) })} maxLength={120} />
       <Input editable={!busy} label="Mã (slug)" value={form.slug} onChangeText={slug => setForm({ ...form, slug })} autoCapitalize="none" maxLength={140} />
-      {kind === "models" ? <><Choices label="Hãng" value={form.brandId} options={brands.filter(item => item.active || String(item.id) === form.brandId).map(item => ({ value: String(item.id), label: item.name }))} onChange={brandId => setForm({ ...form, brandId })} /><Choices label="Loại xe" value={form.categoryId} options={categories.filter(item => item.active || String(item.id) === form.categoryId).map(item => ({ value: String(item.id), label: item.name }))} onChange={categoryId => setForm({ ...form, categoryId })} /></> : null}
+      {kind === "models" ? <><Choices label="Hãng" value={form.brandId} options={brands.filter(item => item.active || String(item.id) === form.brandId).map(item => ({ value: String(item.id), label: item.name + (item.active ? "" : " (ngừng sử dụng)") }))} onChange={brandId => setForm({ ...form, brandId })} /><Choices label="Loại xe" value={form.categoryId} options={categories.filter(item => item.active || String(item.id) === form.categoryId).map(item => ({ value: String(item.id), label: item.name + (item.active ? "" : " (ngừng sử dụng)") }))} onChange={categoryId => setForm({ ...form, categoryId })} /></> : null}
       <View style={s.switch}><Switch disabled={busy} value={form.active} onValueChange={active => setForm({ ...form, active })} /><Text style={ui.text}>Đang sử dụng</Text></View>
       <Action title={busy ? "Đang lưu..." : "Lưu danh mục"} disabled={busy} onPress={() => void save()} />
     </View> : null}
