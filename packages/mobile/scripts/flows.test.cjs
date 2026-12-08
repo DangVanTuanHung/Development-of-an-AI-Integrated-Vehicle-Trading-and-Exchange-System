@@ -624,6 +624,33 @@ async function nativeInput(tree, label, value) { await act(async () => { const f
     assert.ok(calls.some(call => call.url === '/support/tickets/mine/1/reply' && call.body.message === 'Thông tin bổ sung đầy đủ'));
     await dispose(tree);
   });
+  await test('manual payment waits for the payer report before the recipient confirms', async () => {
+    const tx = { publicId: 'payment-tx', listingTitle: 'Xe trả góp', buyerId: 1, sellerId: 2,
+      payerId: 1, payeeId: 2, agreedPrice: 100, depositAmount: 10,
+      status: 'DEPOSIT_PENDING', paymentPublicId: 'pay1', paymentProvider: 'BANK_TRANSFER',
+      paymentStage: 'DEPOSIT', paymentStatus: 'PENDING' };
+    handle = async url => {
+      if (url.endsWith('/offers/mine')) return [];
+      if (url.endsWith('/transactions/mine')) return [{ ...tx }];
+      if (url.endsWith('/sent')) tx.paymentStatus = 'PROCESSING';
+      return {};
+    };
+    const seller = await render(Deals, { token: 'test', userId: 2, onExchanges() {} });
+    assert.equal(seller.root.findAllByType(Action).some(node => node.props.title === 'Xác nhận đã nhận chuyển khoản'), false);
+    await dispose(seller);
+    const buyer = await render(Deals, { token: 'test', userId: 1, onExchanges() {} });
+    await input(buyer, 'Mã giao dịch chuyển khoản', '  BANK-42  ');
+    await action(buyer, 'Báo đã chuyển khoản');
+    assert.deepEqual(calls.find(call => call.url === '/marketplace/payments/pay1/sent').body, { reference: 'BANK-42' });
+    await dispose(buyer);
+    const recipient = await render(Deals, { token: 'test', userId: 2, onExchanges() {} });
+    await action(recipient, 'Xác nhận đã nhận chuyển khoản');
+    assert.equal(calls.some(call => call.url === '/marketplace/payments/pay1/confirm'), false);
+    await act(async () => { lastAlert[2].find(button => button.text === 'Đã nhận tiền').onPress(); await flush(); });
+    assert.ok(calls.some(call => call.url === '/marketplace/payments/pay1/confirm'));
+    await dispose(recipient);
+  });
+
   await test('handover waits for explicit user confirmation before completing a transaction', async () => {
     const tx = { publicId: 'tx1', transactionNumber: 'TX1', listingTitle: 'Xe A', listingPublicId: 'vehicle-a', listingImageUrl: '/uploads/vehicle-a.jpg', buyerId: 1, sellerId: 2, agreedPrice: 100, depositAmount: 10, status: 'FULLY_PAID', handoverRevision: 4, handoverAt: '2030-01-10T10:00:00Z',
       handoverLocation: 'Showroom', buyerAgreedAt: '2030-01-09T08:00:00Z',
