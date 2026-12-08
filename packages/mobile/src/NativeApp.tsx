@@ -151,6 +151,10 @@ export default function NativeApp() {
     const tradeMatch = path.match(/^\/deals\/([0-9a-f-]{36})(?:\?.*)?$/i);
     if (tradeMatch) return requireAuth({ name: "deals", id: tradeMatch[1] });
     if (path === "/deals") return requireAuth({ name: "deals" });
+    if (path.startsWith("/deals?")) {
+      const offer = new URLSearchParams(path.split("?")[1]).get("offer");
+      return requireAuth({ name: "deals", path: offer && /^[0-9a-f-]{36}$/i.test(offer) ? offer : undefined });
+    }
     if (path === "/marketplace-account" || path.split("?")[0] === "/my-reports") {
       const report = new URLSearchParams(path.split("?")[1] || "").get("report");
       return requireAuth({ name: "reports", id: report && /^\d+$/.test(report) ? report : undefined });
@@ -365,7 +369,7 @@ export default function NativeApp() {
     content = token && route.id
       ? <TradeDetailScreen key={route.id} id={route.id} token={token} viewerId={profile?.userId} />
       : token
-        ? <DealsScreen token={token} userId={profile?.userId} onExchanges={() => go({ name: "exchanges" })}
+        ? <DealsScreen key={route.path ?? "all-offers"} token={token} userId={profile?.userId} offerId={route.path} onExchanges={() => go({ name: "exchanges" })}
             onDetail={id => go({ name: "detail", id })} onTransaction={id => go({ name: "deals", id })} />
         : <Page><Button label="Đăng nhập để xem giao dịch" onPress={() => requireAuth(route)} /></Page>;
   } else if (route.name === "notifications") {
