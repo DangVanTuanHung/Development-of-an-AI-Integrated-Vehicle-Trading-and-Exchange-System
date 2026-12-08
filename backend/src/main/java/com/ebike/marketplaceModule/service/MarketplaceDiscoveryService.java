@@ -70,7 +70,7 @@ public class MarketplaceDiscoveryService {
  @Transactional
  public void clearRecent(String username){db.update("delete from marketplace.recent_views where user_id=?",users.actor(username));}
  @Transactional(readOnly=true)
- public Object compare(List<UUID> ids){if(ids.size()>3)throw bad("Chọn tối đa 3 xe.");return ids.stream().distinct().map(id->{users.one("select id from marketplace.vehicle_listings where public_id=? and status in ('PUBLISHED','RESERVED','SOLD','EXCHANGED') and exists(select 1 from ebike_auth.users owner where owner.id=seller_id and owner.is_active)",id);return listings.detail(id);}).toList();}
+ public Object compare(List<UUID> ids){if(ids==null||ids.contains(null)||ids.size()>3)throw bad("Chọn tối đa 3 xe.");return ids.stream().distinct().map(id->{users.one("select id from marketplace.vehicle_listings where public_id=? and status in ('PUBLISHED','RESERVED','SOLD','EXCHANGED') and exists(select 1 from ebike_auth.users owner where owner.id=seller_id and owner.is_active)",id);return listings.detail(id);}).toList();}
  @Transactional
  public void saveComparison(String username,List<UUID> ids){compare(ids);db.update("insert into marketplace.comparison_lists(user_id,listing_ids) values (?,?::jsonb) on conflict(user_id) do update set listing_ids=excluded.listing_ids,updated_at=now()",users.actor(username),encode(ids));}
  @Transactional(readOnly=true)
