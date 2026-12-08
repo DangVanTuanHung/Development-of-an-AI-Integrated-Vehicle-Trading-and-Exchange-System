@@ -1,5 +1,5 @@
 import { ArrowRight, ArrowUpRight, Car, ChevronDown, Heart, MapPin, Search, ShieldCheck, SlidersHorizontal, Sparkles, X, Zap } from "lucide-react";
-import { type FormEvent, type MouseEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useAuth } from "@ebike/shared-code/hooks";
 import { formatMarketplacePrice, marketplaceAPI, resolveMarketplaceMediaUrl, type MarketplaceBrand, type MarketplaceCategory, type MarketplaceListing } from "../services/marketplace";
@@ -15,7 +15,7 @@ const conditionLabel: Record<string, string> = { NEW: "Mới", LIKE_NEW: "Như m
 const MarketplaceBrowsePage = () => {
   const location = useLocation();
   const [, setSearchParams] = useSearchParams();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [listings, setListings] = useState<MarketplaceListing[]>([]);
   const [categories, setCategories] = useState<MarketplaceCategory[]>([]);
   const [brands, setBrands] = useState<MarketplaceBrand[]>([]);
@@ -26,6 +26,13 @@ const MarketplaceBrowsePage = () => {
   const [loading, setLoading] = useState(true);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  const [favoritePending, setFavoritePending] = useState<Set<string>>(new Set());
+  const [favoriteError, setFavoriteError] = useState("");
+  const favoriteRequests = useRef(new Map<string, number>());
+  const favoriteVersion = useRef(0);
+  const accountId = user?.id == null ? 0 : Number(user.id);
+  const currentAccount = useRef(accountId);
+  currentAccount.current = accountId;
 
   useEffect(() => { setDraft(applied); setFilterError(""); }, [applied]);
   useEffect(() => {
@@ -71,22 +78,24 @@ const MarketplaceBrowsePage = () => {
   }, [loadAttempt]);
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      setFavoriteIds(new Set());
-      return;
-    }
+    setFavoriteIds(new Set());
+    setFavoritePending(new Set());
+    setFavoriteError("");
+    favoriteVersion.current++;
+    if (!isAuthenticated) return;
     let active = true;
     const sync = () => {
       if (document.visibilityState !== "visible") return;
+      const snapshot = favoriteVersion.current;
       void marketplaceAPI.favoriteListings().then((items) => {
-        if (active) setFavoriteIds(new Set(items.map((item) => item.publicId)));
+        if (active && snapshot === favoriteVersion.current) setFavoriteIds(new Set(items.map((item) => item.publicId)));
       }).catch(() => undefined);
     };
     sync();
     const interval = window.setInterval(sync, 30000);
     window.addEventListener("focus", sync);
     return () => { active = false; window.clearInterval(interval); window.removeEventListener("focus", sync); };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, accountId]);
 
   useEffect(() => {
     if (location.hash !== "#vehicle-search") return;
@@ -100,11 +109,33 @@ const MarketplaceBrowsePage = () => {
 
   const toggleFavorite = async (event: MouseEvent, item: MarketplaceListing) => {
     event.preventDefault(); event.stopPropagation();
+    setFavoriteIds(new Set());
+    setFavoritePending(new Set());
+    setFavoriteError("");
+    favoriteVersion.current++;
     if (!isAuthenticated) { window.location.href = "/auth"; return; }
-    const result = await marketplaceAPI.toggleFavorite(item.publicId);
-    setFavoriteIds((current) => { const next = new Set(current); result.saved ? next.add(item.publicId) : next.delete(item.publicId); return next; });
+    const id = item.publicId;
+    if (favoriteRequests.current.get(id) === accountId) return;
+    favoriteRequests.current.set(id, accountId);
+    favoriteVersion.current++;
+    setFavoriteError("");
+    setFavoritePending(current => new Set(current).add(id));
+    try {
+      const result = await marketplaceAPI.setFavorite(id, !favoriteIds.has(id));
+      if (accountId !== currentAccount.current) return;
+      favoriteVersion.current++;
+      setFavoriteIds(current => {
+        const next = new Set(current);
+        result.saved ? next.add(id) : next.delete(id);
+        return next;
+      });
+    } catch {
+      if (accountId === currentAccount.current) setFavoriteError("Không thể cập nhật yêu thích. Hãy thử lại.");
+    } finally {
+      if (favoriteRequests.current.get(id) === accountId) favoriteRequests.current.delete(id);
+      if (accountId === currentAccount.current) setFavoritePending(current => { const next = new Set(current); next.delete(id); return next; });
+    }
   };
-
   const visible = useMemo(() => filterMarketplaceListings(listings, categories, applied), [listings, categories, applied]);
   const provinces = useMemo(() => marketplaceProvinceOptions(listings), [listings]);
   const scrollToResults = () => document.getElementById("vehicle-results")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -193,6 +224,7 @@ const MarketplaceBrowsePage = () => {
           </div>
         </div>
 
+        {favoriteError && <p role="alert" className="mb-5 text-sm text-red-700">{favoriteError}</p>}
         {loadError ? <div role="alert" className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-900">{loadError} <button type="button" onClick={() => setLoadAttempt((attempt) => attempt + 1)} className="font-bold underline">Thử lại</button></div> : null}
 
         {loading ? <div className="grid min-h-64 place-items-center text-slate-500">Đang tải marketplace...</div> : (
@@ -205,7 +237,7 @@ const MarketplaceBrowsePage = () => {
                   </Link>
                   <ListingCompareButton listing={item} className="absolute bottom-4 right-4" />
                   <span className="pointer-events-none absolute left-4 top-4 rounded-full bg-white/90 px-3 py-1.5 text-[11px] font-bold text-violet-700 backdrop-blur">{conditionLabel[item.condition]}</span>
-                  <button type="button" onClick={(event) => void toggleFavorite(event, item)} aria-label="Yêu thích" className={`absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full shadow-lg backdrop-blur ${favoriteIds.has(item.publicId) ? "bg-violet-600 text-white" : "bg-white/90 text-violet-700"}`}><Heart size={18} fill={favoriteIds.has(item.publicId) ? "currentColor" : "none"} /></button>
+                  <button type="button" onClick={(event) => void toggleFavorite(event, item)} aria-label={favoriteIds.has(item.publicId) ? "Bỏ yêu thích" : "Yêu thích"} aria-pressed={favoriteIds.has(item.publicId)} disabled={favoritePending.has(item.publicId)} className={`absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full shadow-lg backdrop-blur ${favoriteIds.has(item.publicId) ? "bg-violet-600 text-white" : "bg-white/90 text-violet-700"}`}><Heart size={18} fill={favoriteIds.has(item.publicId) ? "currentColor" : "none"} /></button>
                   {item.exchangeAllowed ? <span className="absolute bottom-4 left-4 rounded-full bg-cyan-300 px-3 py-1.5 text-[11px] font-bold text-slate-900">Có trao đổi</span> : null}
                 </div>
                 <Link to={`/listing/${item.publicId}`} className="block px-6 pt-6">

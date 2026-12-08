@@ -93,8 +93,10 @@ export const marketplaceAPI = {
   },
   publishListing: async (listingId: string) =>
     (await apiClient.post<MarketplaceListing>(`/marketplace/listings/${listingId}/publish`)).data,
-  toggleFavorite: async (listingId: string) =>
-    (await apiClient.post<{ saved: boolean }>(`/marketplace/listings/${listingId}/favorite`)).data,
+  setFavorite: async (listingId: string, saved: boolean) =>
+    (await apiClient.request<{ saved: boolean }>({
+      method: saved ? "PUT" : "DELETE", url: `/marketplace/listings/${listingId}/favorite`,
+    })).data,
   favoriteStatus: async (listingId: string) =>
     (await apiClient.get<{ favorite: boolean }>(`/marketplace/listings/${listingId}/favorite`)).data,
   favoriteListings: async () =>

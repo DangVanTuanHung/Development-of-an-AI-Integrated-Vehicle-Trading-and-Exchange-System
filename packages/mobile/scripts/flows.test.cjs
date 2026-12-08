@@ -665,6 +665,34 @@ async function nativeInput(tree, label, value) { await act(async () => { const f
     await dispose(seller);
   });
 
+  await test('removing an unavailable favorite keeps the public catalog separate', async () => {
+    const oldToken = storedToken;
+    storedToken = 'favorite-token';
+    const hidden = { ...listing, publicId: 'hidden-favorite', title: 'Xe đã ẩn', status: 'HIDDEN' };
+    handle = async url => {
+      if (url === '/auth/profile') return { userId: 1, username: 'buyer', roles: [] };
+      if (url === '/marketplace/listings') return [{ ...listing, status: 'PUBLISHED' }];
+      if (url === '/marketplace/favorites') return [hidden];
+      if (url.endsWith('/hidden-favorite/favorite')) return { saved: false };
+      return [];
+    };
+    const view = await render(NativeApp, {});
+    try {
+      await press(view, 'Yêu thích');
+      assert.ok(view.root.findAllByType('Text').some(node => text(node) === 'Tin hiện không công khai'));
+      assert.equal(view.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Xem Xe đã ẩn'), false);
+      await press(view, 'Bỏ khỏi yêu thích');
+      assert.equal(calls.find(call => call.url.endsWith('/hidden-favorite/favorite')).method, 'DELETE');
+      assert.ok(view.root.findAllByType('Text').some(node => text(node) === 'Bạn chưa lưu tin xe nào.'));
+      await press(view, 'Trang chủ');
+      assert.ok(view.root.findAllByType('Text').some(node => text(node) === 'Xe A'));
+      assert.equal(view.root.findAllByType('Text').some(node => text(node) === 'Xe đã ẩn'), false);
+    } finally {
+      await dispose(view);
+      storedToken = oldToken;
+    }
+  });
+
   await test('personal report history highlights the notification target and filters resolved reports', async () => {
     const open = { id: 10, listingTitle: 'Xe A', listingPublicId: 'vehicle-a', listingStatus: 'PUBLISHED',
       status: 'OPEN', reasonCode: 'WRONG_INFORMATION', details: 'Sai giá rao', evidenceUrl: 'https://example.test/a',

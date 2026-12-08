@@ -248,8 +248,8 @@ const MarketplaceListingDetailPage = () => {
                 aria-label="Yêu thích"
                 onClick={async () => {
                   try {
-                    const value = await marketplaceAPI.toggleFavorite(
-                      listing.publicId,
+                    const value = await marketplaceAPI.setFavorite(
+                      listing.publicId, !saved,
                     );
                     setSaved(value.saved);
                     setActionStatus(

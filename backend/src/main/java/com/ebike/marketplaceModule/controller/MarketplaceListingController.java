@@ -12,7 +12,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -67,6 +69,16 @@ public class MarketplaceListingController {
     @PostMapping("/listings/{publicId}/favorite")
     public Map<String, Object> favorite(Authentication auth, @PathVariable UUID publicId) {
         return service.toggleFavorite(auth.getName(), publicId);
+    }
+
+    @PutMapping("/listings/{publicId}/favorite")
+    public Map<String, Object> saveFavorite(Authentication auth, @PathVariable UUID publicId) {
+        return service.setFavorite(auth.getName(), publicId, true);
+    }
+
+    @DeleteMapping("/listings/{publicId}/favorite")
+    public Map<String, Object> removeFavorite(Authentication auth, @PathVariable UUID publicId) {
+        return service.setFavorite(auth.getName(), publicId, false);
     }
 
     @GetMapping("/listings/{publicId}/favorite")
