@@ -65,6 +65,7 @@ const Notifications = require('../src/NotificationsScreen').default;
 const Support = require('../src/SupportScreen').default;
 const Deals = require('../src/DealsScreen').default;
 const TradeDetail = require('../src/TradeDetailScreen').default;
+const SellerProfile = require('../src/SellerProfileScreen').default;
 const listing = { publicId: 'one', title: 'Xe A', sellerId: 2, sellerName: 'Seller', price: 30000000, categoryId: 7, province: 'HCM', description: 'Xe test', condition: 'USED' };
 const pause = () => new Promise(resolve => setImmediate(resolve));
 async function flush() { for (let i = 0; i < 6; i++) await pause(); }
@@ -635,6 +636,44 @@ async function nativeInput(tree, label, value) { await act(async () => { const f
     await act(async () => { lastAlert[2].find(button => button.text === 'Chấp nhận').onPress(); await flush(); });
     assert.deepEqual(calls.find(call => call.url.endsWith('/open-offer/accept')).body, { policyAccepted: true });
     await dispose(seller);
+  });
+
+  await test('seller profiles keep public browsing and authenticated follows and reviews separate', async () => {
+    const path = '/marketplace/sellers/2';
+    const publicProfile = { id: 2, name: 'Người bán thử', avatarUrl: null, listingLocation: 'HCM',
+      summary: { activeCount: 1, soldCount: 0, reviewCount: 0, averageRating: null, verified: true },
+      following: false, followerCount: 0, listings: [{ publicId: 'car-of-seller', title: 'Xe của người bán', price: 30000000, status: 'PUBLISHED', province: 'HCM' }],
+      reviews: [], reviewableTransactions: [] };
+    let login = false;
+    let opened = '';
+    let submitted = false;
+    handle = async (url, token, options) => {
+      if (url === path + '/follow') return { following: options.method === 'PUT', followerCount: options.method === 'PUT' ? 1 : 0 };
+      if (url === path + '/reviews') { submitted = true; return { created: true }; }
+      if (submitted) throw new Error('Temporary refresh failure');
+      return { ...publicProfile, reviewableTransactions: token ? [{ publicId: 'trade1', kind: 'SALE', listingTitle: 'Xe của người bán' }] : [] };
+    };
+    const guest = await render(SellerProfile, { sellerId: '2', onSignIn() { login = true; }, openListing(id) { opened = id; } });
+    await press(guest, 'Xem Xe của người bán');
+    assert.equal(opened, 'car-of-seller');
+    await action(guest, 'Theo dõi người bán');
+    assert.equal(login, true);
+    assert.equal(calls.some(call => call.url.endsWith('/follow')), false);
+    await dispose(guest);
+    const buyer = await render(SellerProfile, { sellerId: '2', token: 'buyer', viewerId: 1, onSignIn() {}, openListing() {} });
+    await action(buyer, 'Theo dõi người bán');
+    await action(buyer, 'Bỏ theo dõi');
+    assert.deepEqual(calls.filter(call => call.url === path + '/follow').map(call => call.method), ['PUT', 'DELETE']);
+    await act(async () => {
+      buyer.root.findAllByType(Choices).find(node => node.props.label === 'Giao dịch đã hoàn tất').props.onChange('SALE:trade1');
+      await flush();
+    });
+    await input(buyer, 'Nhận xét (ít nhất 10 ký tự)', ' Xe đúng như mô tả ');
+    await action(buyer, 'Gửi đánh giá');
+    assert.deepEqual(calls.find(call => call.url === path + '/reviews').body,
+      { transactionPublicId: 'trade1', kind: 'SALE', rating: 5, tag: undefined, comment: 'Xe đúng như mô tả' });
+    assert.equal(buyer.root.findAllByType(Action).some(node => node.props.title === 'Gửi đánh giá'), false);
+    await dispose(buyer);
   });
 
   await test('participant cancellation opens the refund flow only for the correct recipient', async () => {

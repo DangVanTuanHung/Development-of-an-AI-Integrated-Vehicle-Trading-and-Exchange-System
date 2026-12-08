@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, BadgeCheck, Bike, CalendarDays, CarFront, MapPin
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@ebike/shared-code/hooks";
+import { marketplaceSellerReviewTags } from "../../../shared-code/src/utils/marketplaceSellerProfile";
 import {
   formatMarketplacePrice,
   marketplaceAPI,
@@ -10,7 +11,7 @@ import {
 } from "../services/marketplace";
 
 type ListingTab = "active" | "sold";
-const reviewTags = ["Xe đúng mô tả", "Giao tiếp lịch sự", "Thủ tục thuận tiện", "Giao xe đúng hẹn"];
+const reviewTags = marketplaceSellerReviewTags;
 
 function formatDate(value: string) {
   const date = new Date(value);
@@ -25,6 +26,11 @@ function Stars({ value, size = 15 }: { value: number; size?: number }) {
 
 export default function MarketplaceSellerProfilePage() {
   const { sellerId } = useParams();
+  const { user, isAuthenticated } = useAuth();
+  return <SellerProfile key={`${sellerId || ""}:${isAuthenticated ? user?.id ?? "signed-in" : "public"}`} sellerId={sellerId} />;
+}
+
+function SellerProfile({ sellerId }: { sellerId?: string }) {
   const navigate = useNavigate();
   const { user, isAuthenticated } = useAuth();
   const [profile, setProfile] = useState<MarketplaceSellerProfile | null>(null);
@@ -76,7 +82,7 @@ export default function MarketplaceSellerProfilePage() {
     }
     setFollowSaving(true); setFollowStatus("");
     try {
-      const result = await marketplaceAPI.toggleSellerFollow(profile.id);
+      const result = await marketplaceAPI.setSellerFollow(profile.id, !profile.following);
       setProfile(value => value ? { ...value, following: result.following, followerCount: result.followerCount } : value);
     } catch {
       setFollowStatus("Không thể cập nhật theo dõi lúc này.");
@@ -99,10 +105,18 @@ export default function MarketplaceSellerProfilePage() {
         tag: tag || undefined,
         comment: comment.trim(),
       });
-      setProfile(await marketplaceAPI.sellerProfile(profile.id));
+      setProfile(current => current ? {
+        ...current,
+        reviewableTransactions: current.reviewableTransactions.filter(item => item.kind !== transaction.kind || item.publicId !== transaction.publicId),
+      } : current);
       setTransactionKey(""); setComment(""); setTag(""); setRating(5);
       setRatingFilter(0); setTagFilter("");
       setReviewStatus("Đã gửi đánh giá của bạn.");
+      try {
+        setProfile(await marketplaceAPI.sellerProfile(profile.id));
+      } catch {
+        setReviewStatus("Đã gửi đánh giá. Tải lại trang để xem đánh giá vừa đăng.");
+      }
     } catch {
       setReviewStatus("Không thể gửi đánh giá. Vui lòng kiểm tra giao dịch và thử lại.");
     } finally {

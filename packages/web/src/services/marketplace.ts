@@ -5,29 +5,9 @@ import { API_BASE_URL } from "@ebike/shared-code/config";
 export type MarketplaceCategory = { id: number; name: string; slug: string; parentId: number | null };
 export type MarketplaceBrand = { id: number; name: string; slug: string };
 export type MarketplaceModel = { id: number; name: string; slug: string; brandId: number; categoryId: number };
-export type MarketplaceSellerSummary = {
-  verified: boolean;
-  soldCount: number;
-  activeCount: number;
-  responseRate: number | null;
-  responseSampleSize: number;
-  lastReplyAt: string | null;
-  averageRating: number | null;
-  reviewCount: number;
-};
-export type MarketplaceSellerProfile = {
-  id: number;
-  name: string;
-  avatarUrl: string | null;
-  memberSince: string;
-  listingLocation: string | null;
-  summary: MarketplaceSellerSummary;
-  following: boolean;
-  followerCount: number;
-  listings: Array<{ publicId: string; title: string; price: number; status: string; imageUrl: string | null; province: string; district: string | null; publishedAt: string | null }>;
-  reviews: Array<{ publicId: string; reviewerName: string; reviewerAvatarUrl: string | null; rating: number; tag: string | null; comment: string; listingTitle: string | null; createdAt: string }>;
-  reviewableTransactions: Array<{ publicId: string; kind: "SALE" | "EXCHANGE"; listingTitle: string }>;
-};
+import type { MarketplaceSellerProfile, MarketplaceSellerReviewInput, MarketplaceSellerSummary } from "../../../shared-code/src/utils/marketplaceSellerProfile";
+export type { MarketplaceSellerProfile, MarketplaceSellerSummary } from "../../../shared-code/src/utils/marketplaceSellerProfile";
+
 export type ListingReportReason = "WRONG_INFORMATION" | "FAKE_LISTING" | "DUPLICATE_LISTING" | "INAPPROPRIATE_CONTENT" | "SUSPECTED_FRAUD" | "OTHER";
 export const listingReportReasonLabels: Record<ListingReportReason, string> = {
   WRONG_INFORMATION: "Thông tin xe không đúng",
@@ -108,10 +88,12 @@ export const marketplaceAPI = {
     (await apiClient.get<MarketplaceSellerSummary>(`/marketplace/listings/${publicId}/seller-summary`)).data,
   sellerProfile: async (sellerId: number | string) =>
     (await apiClient.get<MarketplaceSellerProfile>(`/marketplace/sellers/${sellerId}`)).data,
-  reviewSeller: async (sellerId: number | string, payload: { transactionPublicId: string; kind: "SALE" | "EXCHANGE"; rating: number; tag?: string; comment: string }) =>
+  reviewSeller: async (sellerId: number | string, payload: MarketplaceSellerReviewInput) =>
     (await apiClient.post<{ created: boolean }>(`/marketplace/sellers/${sellerId}/reviews`, payload)).data,
-  toggleSellerFollow: async (sellerId: number | string) =>
-    (await apiClient.post<{ following: boolean; followerCount: number }>(`/marketplace/sellers/${sellerId}/follow`)).data,
+  setSellerFollow: async (sellerId: number | string, following: boolean) =>
+    (await apiClient.request<{ following: boolean; followerCount: number }>({
+      url: `/marketplace/sellers/${sellerId}/follow`, method: following ? "PUT" : "DELETE",
+    })).data,
   editListing: async (id: string, payload: Record<string, unknown>) =>
     (await apiClient.post<MarketplaceListing>(`/marketplace/listings/${id}/edit`, payload)).data,
   removeListingImage: async (id: string, url: string) =>

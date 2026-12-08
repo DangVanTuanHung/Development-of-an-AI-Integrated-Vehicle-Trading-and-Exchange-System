@@ -19,6 +19,7 @@ import MarketplaceMenu from "./MarketplaceMenu";
 import ExchangesScreen from "./ExchangesScreen";
 import DealsScreen from "./DealsScreen";
 import TradeDetailScreen from "./TradeDetailScreen";
+import SellerProfileScreen from "./SellerProfileScreen";
 import NotificationsScreen from "./NotificationsScreen";
 import SupportScreen from "./SupportScreen";
 import ListingReport from "./ListingReport";
@@ -30,10 +31,10 @@ import StaffSupportScreen from "./StaffSupportScreen";
 import AdminAccountsScreen from "./AdminAccountsScreen";
 import AdminCatalogScreen from "./AdminCatalogScreen";
 
-type Route = { name: "home" | "favorites" | "detail" | "messages" | "thread" | "sell" | "compare" | "viewings" | "exchanges" | "deals" | "notifications" | "support" | "chatbot" | "mine" | "profile" | "auth" | "menu" | "staff" | "web"; id?: string; path?: string; title?: string };
+type Route = { name: "home" | "favorites" | "detail" | "messages" | "thread" | "sell" | "compare" | "viewings" | "exchanges" | "deals" | "notifications" | "support" | "chatbot" | "mine" | "profile" | "seller" | "auth" | "menu" | "staff" | "web"; id?: string; path?: string; title?: string };
 const root: Route = { name: "home" };
 const purple = "#6d28d9";
-const screenTitles: Partial<Record<Route["name"], string>> = { detail: "Chi tiết xe", sell: "Đăng tin", compare: "So sánh xe", viewings: "Lịch xem xe", exchanges: "Trao đổi xe", deals: "Giao dịch", messages: "Tin nhắn", thread: "Tin nhắn", notifications: "Thông báo", support: "Hỗ trợ", profile: "Tài khoản của tôi", mine: "Tin của tôi", favorites: "Yêu thích", chatbot: "Trợ lý AI", auth: "Đăng nhập", staff: "Quản trị" };
+const screenTitles: Partial<Record<Route["name"], string>> = { detail: "Chi tiết xe", sell: "Đăng tin", compare: "So sánh xe", viewings: "Lịch xem xe", exchanges: "Trao đổi xe", deals: "Giao dịch", messages: "Tin nhắn", thread: "Tin nhắn", notifications: "Thông báo", support: "Hỗ trợ", profile: "Tài khoản của tôi", seller: "Người bán", mine: "Tin của tôi", favorites: "Yêu thích", chatbot: "Trợ lý AI", auth: "Đăng nhập", staff: "Quản trị" };
 
 function Button({ label, onPress, outline = false, disabled = false }: { label: string; onPress: () => void; outline?: boolean; disabled?: boolean }) {
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.button, outline && styles.buttonOutline, disabled && { opacity: .5 }]}><Text style={[styles.buttonText, outline && { color: purple }]}>{label}</Text></Pressable>;
@@ -116,6 +117,8 @@ export default function NativeApp() {
     if (path === "/store") return reset(root);
     if (path === "/favorites") return requireAuth({ name: "favorites" });
     if (path === "/my-listings") return requireAuth({ name: "mine" });
+    const sellerMatch = path.match(/^\/seller\/(\d+)(?:\?.*)?$/);
+    if (sellerMatch) return go({ name: "seller", id: sellerMatch[1] });
     if (path === "/profile") return requireAuth({ name: "profile" });
     if (path === "/messages") return requireAuth({ name: "messages" });
     if (path === "/sell") return requireAuth({ name: "sell" });
@@ -240,7 +243,7 @@ export default function NativeApp() {
   </Pressable>;
 
   if (!ready) return <View style={styles.center}><ActivityIndicator color={purple} size="large" /></View>;
-  if (route.name === "web") return <View style={{ flex: 1 }}><View style={styles.webHeader}><BackButton onPress={back} /><Text style={styles.webTitle} numberOfLines={1}>{route.title}</Text></View><Navigation initialPath={route.path} sessionToken={token} onTokenChange={value => { if (value === token) return; setToken(value); if (value) void SecureStore.setItemAsync("motionx.mobile.token", value); else void SecureStore.deleteItemAsync("motionx.mobile.token"); }} onNativeNavigate={path => { const pathname = path.split("?")[0]; if (["/", "/products", "/models", "/favorites", "/my-listings", "/profile", "/sell", "/messages", "/compare-listings", "/viewings", "/appointments", "/exchanges", "/deals", "/notifications", "/support", "/chatbot"].includes(pathname) || pathname.startsWith("/listing/") || pathname.startsWith("/deals/") || pathname.startsWith("/sell/") || pathname.startsWith("/admin") || pathname.startsWith("/manager")) { openPath(path, "MOTIONX"); return true; } return false; }} onExit={back} hideTabs /></View>;
+  if (route.name === "web") return <View style={{ flex: 1 }}><View style={styles.webHeader}><BackButton onPress={back} /><Text style={styles.webTitle} numberOfLines={1}>{route.title}</Text></View><Navigation initialPath={route.path} sessionToken={token} onTokenChange={value => { if (value === token) return; setToken(value); if (value) void SecureStore.setItemAsync("motionx.mobile.token", value); else void SecureStore.deleteItemAsync("motionx.mobile.token"); }} onNativeNavigate={path => { const pathname = path.split("?")[0]; if (["/", "/products", "/models", "/favorites", "/my-listings", "/profile", "/sell", "/messages", "/compare-listings", "/viewings", "/appointments", "/exchanges", "/deals", "/notifications", "/support", "/chatbot"].includes(pathname) || pathname.startsWith("/listing/") || pathname.startsWith("/seller/") || pathname.startsWith("/deals/") || pathname.startsWith("/sell/") || pathname.startsWith("/admin") || pathname.startsWith("/manager")) { openPath(path, "MOTIONX"); return true; } return false; }} onExit={back} hideTabs /></View>;
 
   const ownDetail = route.name === "detail" && (["mine", "staff"].includes(route.path || "") || detail?.sellerId === profile?.userId);
   let content: ReactNode;
@@ -259,7 +262,7 @@ export default function NativeApp() {
       {!ownDetail ? <>
         {detail.sellerPhone ? <Button label="Gọi người bán" outline onPress={() => void Linking.openURL(`tel:${detail.sellerPhone}`)} /> : null}
         <Text style={styles.section}>Đề nghị mua</Text><Field label="Giá đề nghị (VND)" value={offerAmount} onChangeText={setOfferAmount} keyboardType="numeric" /><Field label="Lời nhắn" value={offerMessage} onChangeText={setOfferMessage} multiline /><Button label="Gửi đề nghị" disabled={busy} onPress={sendOffer} />
-        <View style={styles.actions}><Button label="Xem người bán" outline onPress={() => go({ name: "web", path: `/seller/${detail.sellerId}`, title: "Người bán" })} /><Button label="Báo cáo tin" outline onPress={() => { if (!token) requireAuth({ name: "detail", id: detail.publicId }); else setReportOpen(true); }} /></View>{token ? <ListingReport id={detail.publicId} token={token} open={reportOpen} onClose={() => setReportOpen(false)} /> : null}
+        <View style={styles.actions}><Button label="Xem người bán" outline onPress={() => go({ name: "seller", id: String(detail.sellerId) })} /><Button label="Báo cáo tin" outline onPress={() => { if (!token) requireAuth({ name: "detail", id: detail.publicId }); else setReportOpen(true); }} /></View>{token ? <ListingReport id={detail.publicId} token={token} open={reportOpen} onClose={() => setReportOpen(false)} /> : null}
         <Button label="Đặt lịch xem xe" outline onPress={() => requireAuth({ name: "viewings", id: detail.publicId })} /><Button label="Hỏi AI về xe này" outline onPress={() => go({ name: "chatbot", id: detail.publicId })} />{detail.exchangeAllowed ? <Button label="Đề nghị trao đổi xe" outline onPress={() => requireAuth({ name: "exchanges", id: detail.publicId })} /> : null}
       </> : null}
     </> : <ActivityIndicator color={purple} />}<Notice text={error} /></Page>;
@@ -279,6 +282,10 @@ export default function NativeApp() {
     content = token ? <ViewingsScreen key={(route.path || "") + (route.id || "")} token={token} listingId={route.id} requestId={route.path} userId={profile?.userId} onChat={id => go({ name: "thread", id })} onDetail={id => go({ name: "detail", id })} /> : <Page><Button label="Đăng nhập để xem lịch" onPress={() => requireAuth(route)} /></Page>;
   } else if (route.name === "exchanges") {
     content = token ? <ExchangesScreen key={(route.path || "") + (route.id || "")} token={token} listingId={route.id} requestId={route.path} userId={profile?.userId} onOpen={openPath} /> : <Page><Button label="Đăng nhập để trao đổi xe" onPress={() => requireAuth(route)} /></Page>;
+  } else if (route.name === "seller" && route.id) {
+    content = <SellerProfileScreen key={route.id + ":" + (token ? profile?.userId ?? "signed-in" : "public")}
+      sellerId={route.id} token={token} viewerId={profile?.userId} onSignIn={() => requireAuth(route)}
+      openListing={id => go({ name: "detail", id })} />;
   } else if (route.name === "deals") {
     content = token && route.id
       ? <TradeDetailScreen key={route.id} id={route.id} token={token} viewerId={profile?.userId} />
