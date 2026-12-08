@@ -76,7 +76,7 @@ public class MarketplaceOperationsService {
     public List<Map<String,Object>> reports() {
         return jdbc.queryForList("""
             select r.id, l.public_id as "listingPublicId",l.title as "listingTitle",l.status as "listingStatus",
-            u.username as reporter, r.reporter_id as "reporterId", seller.username as seller,
+            u.username as reporter, r.reporter_id as "reporterId", l.seller_id as "sellerId", seller.username as seller,
             r.reason, r.reason as details, r.reason_code as "reasonCode", r.evidence_url as "evidenceUrl",
             (select i.public_url from marketplace.vehicle_images i
              where i.listing_id=l.id and i.moderation_status='APPROVED'
