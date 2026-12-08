@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -63,6 +65,11 @@ public class MarketplaceListingController {
     @GetMapping("/listings/{publicId}/favorite")
     public Map<String, Object> favoriteStatus(Authentication auth, @PathVariable UUID publicId) {
         return service.favoriteStatus(auth.getName(), publicId);
+    }
+
+    @GetMapping("/navigation-counts")
+    public ResponseEntity<Map<String, Object>> navigationCounts(Authentication auth) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.navigationCounts(auth.getName()));
     }
 
     @GetMapping("/favorites")

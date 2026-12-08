@@ -28,6 +28,12 @@ không đặt khóa vào code React, biến `VITE_*`, ảnh chụp màn hình ho
 
 Hướng dẫn chính thức: https://ai.google.dev/gemini-api/docs/api-key
 
+### Nhận diện ảnh đăng tin
+
+`GEMINI_VISION_ENABLED` và `GEMINI_VISION_MODEL` cho phép cấu hình nhận diện ảnh riêng với ChatBox. Khi không có các biến này, backend dùng cấu hình bật/tắt và model của Gemini chat. Luồng đăng tin vẫn cho nhập tay nếu dịch vụ nhận diện không trả kết quả.
+
+Khi dùng hàm `motionx-vision` trên Supabase, đặt `GEMINI_VISION_RELAY_URL` và `GEMINI_VISION_RELAY_TOKEN` ở backend. Ở môi trường Supabase, đặt `MOTIONX_VISION_RELAY_TOKEN` cùng giá trị với token trên backend và đặt khóa Gemini vào `MOTIONX_VISION_KEY`. Các biến này dành cho máy chủ.
+
 ## 2. Email OTP: local hoặc Gmail thật
 
 Để trống `SMTP_*` khi chạy Docker: backend gửi vào Mailpit, đọc tại

@@ -23,6 +23,7 @@ import ProductDetailPage from "../pages/ProductDetailPage";
 import ProductsPage from "../pages/ProductsPage";
 import CompareProductsPage from "../pages/CompareProductsPage";
 import CompareListingsPage from "../pages/CompareListingsPage";
+import MarketplaceAppointmentsPage from "../pages/MarketplaceAppointmentsPage";
 import VehicleViewingsPage from "../pages/VehicleViewingsPage";
 import VehicleExchangePage from "../pages/VehicleExchangePage";
 import SignupPage from "../pages/SignupPage";
@@ -73,6 +74,7 @@ const router = createBrowserRouter([
       { path: "compare", element: <CompareProductsPage /> },
       { path: "compare-listings", element: <CompareListingsPage /> },
       { path: "viewings", element: <VehicleViewingsPage /> },
+      { path: "appointments", element: <MarketplaceAppointmentsPage /> },
       { path: "exchanges", element: <VehicleExchangePage /> },
       {
         element: <CustomerLayout />,

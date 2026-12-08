@@ -53,7 +53,8 @@ public class AdvisorIntentClassifier {
         Integer maxMileage = integer(text, "(?:duoi|chay duoi|di duoi)\\s*([0-9.,]+)\\s*km");
         Integer ordinal = text.matches(".*(thu 2|thu hai).*" ) ? Integer.valueOf(2) : text.matches(".*(thu 1|dau tien).*" ) ? Integer.valueOf(1) : null;
         String fuel = text.contains("xang") ? "GASOLINE" : text.contains("dau") ? "DIESEL" : text.contains("dien") ? "ELECTRIC" : text.contains("hybrid") ? "HYBRID" : null;
-        String transmission = text.contains("tu dong") ? "AUTOMATIC" : text.contains("so san") ? "MANUAL" : null;
+        boolean excludeManual = text.matches(".*(?:khong|bo|loai|tru)(?: lay| mua| chon| dung| muon| thich)?(?: xe)? so san.*");
+        String transmission = excludeManual ? "NOT_MANUAL" : text.contains("cvt") ? "CVT" : text.contains("tu dong") ? "AUTOMATIC" : text.contains("so san") ? "MANUAL" : null;
         Integer minYear = integer(text, "(?:tu|doi|nam)\\s*(20\\d{2})\\s*(?:tro len|den nay)?");
         return new AdvisorEntities(null, maxPrice, minYear, null, seats, maxMileage, fuel, transmission, null, ordinal, text.matches(".*(re hon|re nua).*"), text);
     }

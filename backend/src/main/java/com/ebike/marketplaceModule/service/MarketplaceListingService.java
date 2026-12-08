@@ -10,9 +10,6 @@ import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.Map;
@@ -31,20 +28,50 @@ public class MarketplaceListingService {
     private final VehicleListingRepository listingRepository;
     private final UserRepository userRepository;
     private final JdbcTemplate jdbcTemplate;
-    private final Path storageRoot;
+    private final MarketplaceMediaStorage storage;
     private final long maxImageBytes;
 
     public MarketplaceListingService(VehicleListingRepository listingRepository, UserRepository userRepository, JdbcTemplate jdbcTemplate,
-                                     @Value("${app.marketplace.storage.root}") String storageRoot,
+                                     MarketplaceMediaStorage storage,
                                      @Value("${app.marketplace.storage.max-image-bytes}") long maxImageBytes) {
         this.listingRepository = listingRepository;
         this.userRepository = userRepository;
         this.jdbcTemplate = jdbcTemplate;
-        this.storageRoot = Path.of(storageRoot).toAbsolutePath().normalize();
+        this.storage = storage;
         this.maxImageBytes = maxImageBytes;
     }
 
     @Transactional(readOnly = true)
+    public Map<String, Object> navigationCounts(String username) {
+        return jdbcTemplate.queryForMap("""
+            with viewer as (select id from ebike_auth.users where username=?),
+            unread as (
+                select count(*) as total,
+                       count(*) filter (where n.type='APPOINTMENT' or n.target_url like '/viewings%') as viewings,
+                       count(*) filter (where n.type='EXCHANGE' or n.target_url like '/exchanges%') as exchanges
+                from ebike_user.notifications n join viewer v on n.user_id=v.id
+                where n.read_at is null
+            )
+            select
+                (select count(*) from marketplace.conversation_members mine
+                 join viewer v on mine.user_id=v.id
+                 join marketplace.conversation_members other_member on other_member.conversation_id=mine.conversation_id
+                    and other_member.user_id<>v.id
+                 join marketplace.messages m on m.conversation_id=mine.conversation_id
+                 where m.deleted_at is null and m.sender_id<>v.id
+                   and m.created_at>coalesce(mine.last_read_at, timestamp with time zone 'epoch')) as "/messages",
+                (select count(*) from marketplace.listing_favorites f join viewer v on f.user_id=v.id) as "/favorites",
+                (select count(*) from marketplace.vehicle_listings l join viewer v on l.seller_id=v.id
+                 where l.status in ('DRAFT','PENDING_REVIEW','REJECTED','SUSPENDED')) as "/my-listings",
+                (select count(*) from marketplace.offers o join viewer v on o.seller_id=v.id
+                 where o.status in ('PENDING','COUNTERED') and (o.expires_at is null or o.expires_at>now()))
+                + (select count(*) from marketplace.transactions t join viewer v on v.id in (t.buyer_id,t.seller_id)
+                   where t.status not in ('COMPLETED','CANCELLED','REFUNDED')) as "/deals",
+                unread.total as "/notifications", unread.viewings as "/viewings", unread.exchanges as "/exchanges"
+            from unread
+            """, username);
+    }
+
     public List<ListingResponse> publicListings() {
         return listingRepository.findByStatusOrderByPublishedAtDesc("PUBLISHED").stream().map(this::toResponse).toList();
     }
@@ -227,17 +254,13 @@ public class MarketplaceListingService {
             byte[] bytes = file.getBytes();
             String checksum = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
             String objectKey = publicId + "-" + UUID.randomUUID() + extension;
-            Files.createDirectories(storageRoot);
-            Path target = storageRoot.resolve(objectKey).normalize();
-            if (!target.startsWith(storageRoot)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid image path");
-            Files.write(target, bytes, StandardOpenOption.CREATE_NEW);
             Boolean hasPrimary = jdbcTemplate.queryForObject("select exists(select 1 from marketplace.vehicle_images where listing_id=? and primary_image)", Boolean.class, listing.getId());
-            String publicUrl = "/api/v1/media/marketplace/" + objectKey;
+            String publicUrl = storage.save(objectKey, bytes, mime);
             Long imageId = jdbcTemplate.queryForObject("""
                 insert into marketplace.vehicle_images(listing_id, object_key, public_url, storage_provider, bucket, mime_type, file_size, checksum_sha256, sort_order, primary_image, moderation_status)
-                values (?, ?, ?, 'LOCAL', 'local-marketplace', ?, ?, ?,
+                values (?, ?, ?, ?, ?, ?, ?, ?,
                         (select count(*) from marketplace.vehicle_images where listing_id=?), ?, 'APPROVED') returning id
-                """, Long.class, listing.getId(), objectKey, publicUrl, mime, bytes.length, checksum, listing.getId(), !Boolean.TRUE.equals(hasPrimary));
+                """, Long.class, listing.getId(), objectKey, publicUrl, storage.provider(), storage.bucket(), mime, bytes.length, checksum, listing.getId(), !Boolean.TRUE.equals(hasPrimary));
             return Map.of("id", imageId, "url", publicUrl, "mimeType", mime, "size", bytes.length);
         } catch (ResponseStatusException ex) {
             throw ex;

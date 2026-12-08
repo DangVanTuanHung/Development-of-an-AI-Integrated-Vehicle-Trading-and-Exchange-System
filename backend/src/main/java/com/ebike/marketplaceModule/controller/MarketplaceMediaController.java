@@ -1,8 +1,9 @@
 package com.ebike.marketplaceModule.controller;
 
+import com.ebike.marketplaceModule.service.MarketplaceMediaStorage;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.http.CacheControl;
@@ -16,19 +17,22 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 
 @RestController
-@RequestMapping("/media/marketplace")
+@RequestMapping("/media")
 public class MarketplaceMediaController {
-    private final Path storageRoot;
-    public MarketplaceMediaController(@Value("${app.marketplace.storage.root}") String storageRoot) {
-        this.storageRoot = Path.of(storageRoot).toAbsolutePath().normalize();
+    private final MarketplaceMediaStorage storage;
+    public MarketplaceMediaController(MarketplaceMediaStorage storage) {
+        this.storage = storage;
     }
 
-    @GetMapping("/{filename:[a-zA-Z0-9._-]+}")
+    @GetMapping("/marketplace/{filename:[a-zA-Z0-9._-]+}")
     public ResponseEntity<Resource> image(@PathVariable String filename) {
         try {
-            Path file = storageRoot.resolve(filename).normalize();
-            if (!file.startsWith(storageRoot) || !Files.isRegularFile(file))
+            Path file = storage.localFile(filename);
+            if (!Files.isRegularFile(file)) {
+                URI remote = storage.remoteUrl(filename);
+                if (remote != null) return redirect(remote);
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Image not found");
+            }
             String detected = Files.probeContentType(file);
             MediaType mediaType = detected == null ? MediaType.APPLICATION_OCTET_STREAM : MediaType.parseMediaType(detected);
             return ResponseEntity.ok().cacheControl(CacheControl.maxAge(java.time.Duration.ofDays(7)))
@@ -38,5 +42,9 @@ public class MarketplaceMediaController {
         } catch (Exception ex) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Image not found", ex);
         }
+    }
+
+    private ResponseEntity<Resource> redirect(URI location) {
+        return ResponseEntity.status(HttpStatus.FOUND).location(location).cacheControl(CacheControl.noStore()).build();
     }
 }

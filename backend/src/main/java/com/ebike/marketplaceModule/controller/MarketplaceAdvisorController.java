@@ -1,5 +1,7 @@
 package com.ebike.marketplaceModule.controller;
 
+import com.ebike.chatbotModule.controller.ChatSessionScope;
+import org.springframework.security.core.Authentication;
 import com.ebike.chatbotModule.dto.request.ChatbotAskRequest;
 import com.ebike.chatbotModule.dto.response.ChatbotResponse;
 import com.ebike.marketplaceModule.service.MarketplaceAdvisorService;
@@ -18,8 +20,8 @@ public class MarketplaceAdvisorController {
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(MarketplaceAdvisorController.class);
     private final MarketplaceAdvisorService service;
     public MarketplaceAdvisorController(MarketplaceAdvisorService service) { this.service = service; }
-    @PostMapping("/ask") public ChatbotResponse ask(@RequestBody ChatbotAskRequest request) {
-        try { return service.ask(request); }
+    @PostMapping("/ask") public ChatbotResponse ask(Authentication auth, @RequestBody ChatbotAskRequest request) {
+        try { return service.ask(ChatSessionScope.scope(request, auth)); }
         catch (Exception exception) {
             LOGGER.error("Marketplace advisor request failed", exception);
             return new ChatbotResponse("Hệ thống hiện chưa lấy được dữ liệu phương tiện. Bạn có thể thử lại sau.", "error", List.of());

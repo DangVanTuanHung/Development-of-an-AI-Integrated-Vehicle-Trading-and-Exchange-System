@@ -121,6 +121,7 @@ export default function NativeApp() {
     if (path.startsWith("/listing/")) return go({ name: "detail", id: path.split("/")[2] });
     if (path === "/compare-listings") return go({ name: "compare" });
     if (path === "/viewings") return requireAuth({ name: "viewings" });
+    if (path === "/appointments") return requireAuth({ name: "web", path, title: "Lịch xem xe trước đây" });
     if (path === "/exchanges") return requireAuth({ name: "exchanges" });
     if (path === "/deals") return requireAuth({ name: "deals" });
     if (path === "/notifications") return requireAuth({ name: "notifications" });
@@ -221,7 +222,7 @@ export default function NativeApp() {
   </Pressable>;
 
   if (!ready) return <View style={styles.center}><ActivityIndicator color={purple} size="large" /></View>;
-  if (route.name === "web") return <View style={{ flex: 1 }}><View style={styles.webHeader}><BackButton onPress={back} /><Text style={styles.webTitle} numberOfLines={1}>{route.title}</Text></View><Navigation initialPath={route.path} sessionToken={token} onTokenChange={value => { if (value === token) return; setToken(value); if (value) void SecureStore.setItemAsync("motionx.mobile.token", value); else void SecureStore.deleteItemAsync("motionx.mobile.token"); }} onNativeNavigate={path => { const pathname = path.split("?")[0]; if (["/", "/products", "/models", "/favorites", "/my-listings", "/profile", "/sell", "/messages", "/compare-listings", "/viewings", "/exchanges", "/deals", "/notifications", "/support", "/chatbot"].includes(pathname) || pathname.startsWith("/listing/") || pathname.startsWith("/sell/") || pathname.startsWith("/admin") || pathname.startsWith("/manager")) { openPath(path, "MOTIONX"); return true; } return false; }} onExit={back} hideTabs /></View>;
+  if (route.name === "web") return <View style={{ flex: 1 }}><View style={styles.webHeader}><BackButton onPress={back} /><Text style={styles.webTitle} numberOfLines={1}>{route.title}</Text></View><Navigation initialPath={route.path} sessionToken={token} onTokenChange={value => { if (value === token) return; setToken(value); if (value) void SecureStore.setItemAsync("motionx.mobile.token", value); else void SecureStore.deleteItemAsync("motionx.mobile.token"); }} onNativeNavigate={path => { const pathname = path.split("?")[0]; if (["/", "/products", "/models", "/favorites", "/my-listings", "/profile", "/sell", "/messages", "/compare-listings", "/viewings", "/appointments", "/exchanges", "/deals", "/notifications", "/support", "/chatbot"].includes(pathname) || pathname.startsWith("/listing/") || pathname.startsWith("/sell/") || pathname.startsWith("/admin") || pathname.startsWith("/manager")) { openPath(path, "MOTIONX"); return true; } return false; }} onExit={back} hideTabs /></View>;
 
   const ownDetail = route.name === "detail" && (["mine", "staff"].includes(route.path || "") || detail?.sellerId === profile?.userId);
   let content: ReactNode;
