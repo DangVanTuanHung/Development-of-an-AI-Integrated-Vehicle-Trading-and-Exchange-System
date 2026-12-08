@@ -321,7 +321,7 @@ export default function NativeApp() {
   const ownDetail = route.name === "detail" && (["mine", "staff"].includes(route.path || "") || detail?.sellerId === profile?.userId);
   let content: ReactNode;
   if (route.name === "home") {
-    content = <HomeScreen key={route.path || "home"} initialSearch={route.path} brands={brands} profile={profile} listings={listings} categories={categories} favorites={favoriteIds} pendingFavorites={pendingFavorites} comparison={comparisonItems} refreshing={homeLoading} error={error} onRefresh={reload} onFavorite={toggleFavorite} onCompare={addComparison} onDetail={id => go({ name: "detail", id })} onOpen={openPath} onMenu={() => go({ name: "menu" })} />;
+    content = <HomeScreen token={token} key={route.path || "home"} initialSearch={route.path} brands={brands} profile={profile} listings={listings} categories={categories} favorites={favoriteIds} pendingFavorites={pendingFavorites} comparison={comparisonItems} refreshing={homeLoading} error={error} onRefresh={reload} onFavorite={toggleFavorite} onCompare={addComparison} onDetail={id => go({ name: "detail", id })} onOpen={openPath} onMenu={() => go({ name: "menu" })} />;
   } else if (route.name === "favorites") {
     content = <Page refreshing={favoritesLoading} onRefresh={reload}><SectionTitle title="Yêu thích" subtitle={`${savedListings.length} tin xe đã lưu`} />
       <Notice text={error} />
