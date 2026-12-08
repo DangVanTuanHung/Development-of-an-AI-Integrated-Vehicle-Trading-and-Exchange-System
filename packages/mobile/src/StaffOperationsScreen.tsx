@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { priceText, request } from "./api";
 import MediaPreview from "./MediaPreview";
+import StaffTradeDetails from "./StaffTradeDetails";
 import { Action, Choices, ErrorNotice, Input, colors, errorMessage, ui } from "./ui";
 
 export type OperationsView = "overview" | "listings" | "reports" | "transactions";
@@ -18,10 +19,6 @@ const reasons = [
 ].map(([value, label]) => ({ value, label }));
 const value = (row: Row, key: string) => String(row[key] ?? "");
 const number = (row: Row, key: string) => Number(row[key] ?? 0);
-const history = (raw: unknown): { actor?: string; status?: string; note?: string; createdAt?: string }[] => {
-  try { const parsed: unknown = typeof raw === "string" ? JSON.parse(raw) : raw; return Array.isArray(parsed) ? parsed : []; }
-  catch { return []; }
-};
 
 export default function StaffOperationsScreen({ token, view, staffId, onNavigate, onListing }: {
   token: string; view: OperationsView; staffId?: number; onNavigate: (view: OperationsView) => void; onListing: (id: string) => void;
@@ -111,7 +108,7 @@ export default function StaffOperationsScreen({ token, view, staffId, onNavigate
           {listingId ? <Action title="Xem tin" secondary onPress={() => onListing(listingId)} /> : null}
           {view !== "reports" ? <Action title={expanded === key ? "Thu gọn" : "Xem chi tiết"} secondary onPress={() => setExpanded(expanded === key ? "" : key)} /> : null}
           {expanded === key && view === "listings" && Array.isArray(row.images) ? <ScrollView horizontal showsHorizontalScrollIndicator={false}>{row.images.map((uri, index) => <MediaPreview key={index} uri={String(uri)} style={s.extraImage} />)}</ScrollView> : null}
-          {expanded === key && view === "transactions" ? <View>{history(row.history).map((event, index) => <Text key={index} style={ui.muted}>{labels[event.status || ""] || event.status} · {event.actor || "Hệ thống"} · {event.note || ""}</Text>)}</View> : null}
+          {expanded === key && view === "transactions" ? <StaffTradeDetails key={key} id={value(row, "publicId")} token={token} /> : null}
           <View style={ui.wrap}>{actions(row).map(action => <Pressable key={action} accessibilityRole="button" accessibilityLabel={`${actionNames[action]} ${title}`} onPress={() => { setDecision({ row, action }); setNote(""); setError(""); }} style={s.action}><Text style={s.actionText}>{actionNames[action]}</Text></Pressable>)}</View>
           {decision?.row === row ? <View style={s.decision}>
             <Text style={s.cardTitle}>{actionNames[decision.action]}</Text>
