@@ -27,7 +27,7 @@ public class MarketplaceCatalogController {
  public Map<String,Object> save(Authentication auth,@PathVariable String kind,@RequestBody Entry entry) {
   String table=table(kind);
   try {
-  if(entry.name()==null || entry.name().isBlank() || entry.name().length()>120 || entry.slug()==null || !entry.slug().matches("[a-z0-9]+(?:-[a-z0-9]+)*") || entry.slug().length()>140 || entry.active()==null)
+  if(entry.id()!=null&&entry.id()<=0 || entry.name()==null || entry.name().isBlank() || entry.name().length()>120 || entry.slug()==null || !entry.slug().matches("[a-z0-9]+(?:-[a-z0-9]+)*") || entry.slug().length()>140 || entry.active()==null)
    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Tên tối đa 120 ký tự, mã gồm chữ thường, số và dấu gạch ngang");
   Long id=entry.id();
   if(id!=null) {
