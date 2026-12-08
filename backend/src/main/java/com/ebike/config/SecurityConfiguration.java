@@ -48,6 +48,7 @@ public class SecurityConfiguration {
                 .requestMatchers("/chatbot/conversations", "/chatbot/conversations/**").authenticated()
                 .requestMatchers(HttpMethod.POST, "/support/tickets").permitAll()
                 .requestMatchers(HttpMethod.GET, "/support/tickets/mine").authenticated()
+                .requestMatchers(HttpMethod.POST, "/support/tickets/mine/*/reply").authenticated()
                 .requestMatchers(HttpMethod.POST, "/orders/email-verification/send", "/orders/email-verification/verify").permitAll()
                 .requestMatchers("/payments/vnpay/ipn", "/payments/vnpay/return").permitAll()
                 .requestMatchers(
