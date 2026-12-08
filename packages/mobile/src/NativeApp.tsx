@@ -18,6 +18,7 @@ import AccountScreen from "./AccountScreen";
 import MarketplaceMenu from "./MarketplaceMenu";
 import ExchangesScreen from "./ExchangesScreen";
 import DealsScreen from "./DealsScreen";
+import TradeDetailScreen from "./TradeDetailScreen";
 import NotificationsScreen from "./NotificationsScreen";
 import SupportScreen from "./SupportScreen";
 import ListingReport from "./ListingReport";
@@ -123,6 +124,8 @@ export default function NativeApp() {
     if (path === "/viewings") return requireAuth({ name: "viewings" });
     if (path === "/appointments") return requireAuth({ name: "web", path, title: "Lịch xem xe trước đây" });
     if (path === "/exchanges") return requireAuth({ name: "exchanges" });
+    const tradeMatch = path.match(/^\/deals\/([0-9a-f-]{36})(?:\?.*)?$/i);
+    if (tradeMatch) return requireAuth({ name: "deals", id: tradeMatch[1] });
     if (path === "/deals") return requireAuth({ name: "deals" });
     if (path === "/notifications") return requireAuth({ name: "notifications" });
     if (path === "/support") return go({ name: "support" });
@@ -237,7 +240,7 @@ export default function NativeApp() {
   </Pressable>;
 
   if (!ready) return <View style={styles.center}><ActivityIndicator color={purple} size="large" /></View>;
-  if (route.name === "web") return <View style={{ flex: 1 }}><View style={styles.webHeader}><BackButton onPress={back} /><Text style={styles.webTitle} numberOfLines={1}>{route.title}</Text></View><Navigation initialPath={route.path} sessionToken={token} onTokenChange={value => { if (value === token) return; setToken(value); if (value) void SecureStore.setItemAsync("motionx.mobile.token", value); else void SecureStore.deleteItemAsync("motionx.mobile.token"); }} onNativeNavigate={path => { const pathname = path.split("?")[0]; if (["/", "/products", "/models", "/favorites", "/my-listings", "/profile", "/sell", "/messages", "/compare-listings", "/viewings", "/appointments", "/exchanges", "/deals", "/notifications", "/support", "/chatbot"].includes(pathname) || pathname.startsWith("/listing/") || pathname.startsWith("/sell/") || pathname.startsWith("/admin") || pathname.startsWith("/manager")) { openPath(path, "MOTIONX"); return true; } return false; }} onExit={back} hideTabs /></View>;
+  if (route.name === "web") return <View style={{ flex: 1 }}><View style={styles.webHeader}><BackButton onPress={back} /><Text style={styles.webTitle} numberOfLines={1}>{route.title}</Text></View><Navigation initialPath={route.path} sessionToken={token} onTokenChange={value => { if (value === token) return; setToken(value); if (value) void SecureStore.setItemAsync("motionx.mobile.token", value); else void SecureStore.deleteItemAsync("motionx.mobile.token"); }} onNativeNavigate={path => { const pathname = path.split("?")[0]; if (["/", "/products", "/models", "/favorites", "/my-listings", "/profile", "/sell", "/messages", "/compare-listings", "/viewings", "/appointments", "/exchanges", "/deals", "/notifications", "/support", "/chatbot"].includes(pathname) || pathname.startsWith("/listing/") || pathname.startsWith("/deals/") || pathname.startsWith("/sell/") || pathname.startsWith("/admin") || pathname.startsWith("/manager")) { openPath(path, "MOTIONX"); return true; } return false; }} onExit={back} hideTabs /></View>;
 
   const ownDetail = route.name === "detail" && (["mine", "staff"].includes(route.path || "") || detail?.sellerId === profile?.userId);
   let content: ReactNode;
@@ -277,7 +280,12 @@ export default function NativeApp() {
   } else if (route.name === "exchanges") {
     content = token ? <ExchangesScreen key={(route.path || "") + (route.id || "")} token={token} listingId={route.id} requestId={route.path} userId={profile?.userId} onOpen={openPath} /> : <Page><Button label="Đăng nhập để trao đổi xe" onPress={() => requireAuth(route)} /></Page>;
   } else if (route.name === "deals") {
-    content = token ? <DealsScreen token={token} userId={profile?.userId} onExchanges={() => go({ name: "exchanges" })} onDetail={id => go({ name: "detail", id })} /> : <Page><Button label="Đăng nhập để xem giao dịch" onPress={() => requireAuth(route)} /></Page>;
+    content = token && route.id
+      ? <TradeDetailScreen key={route.id} id={route.id} token={token} viewerId={profile?.userId} />
+      : token
+        ? <DealsScreen token={token} userId={profile?.userId} onExchanges={() => go({ name: "exchanges" })}
+            onDetail={id => go({ name: "detail", id })} onTransaction={id => go({ name: "deals", id })} />
+        : <Page><Button label="Đăng nhập để xem giao dịch" onPress={() => requireAuth(route)} /></Page>;
   } else if (route.name === "notifications") {
     content = token ? <NotificationsScreen token={token} onOpen={openPath} /> : <Page><Button label="Đăng nhập để xem thông báo" onPress={() => requireAuth(route)} /></Page>;
   } else if (route.name === "support") {

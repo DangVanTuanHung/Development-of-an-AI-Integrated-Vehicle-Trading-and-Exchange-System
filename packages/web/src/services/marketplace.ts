@@ -1,3 +1,4 @@
+import type { MarketplaceTradeDetail } from "../../../shared-code/src/utils/marketplaceTradeDetail";
 import { apiClient } from "@ebike/shared-code/api";
 import { API_BASE_URL } from "@ebike/shared-code/config";
 
@@ -170,6 +171,18 @@ export const marketplaceAPI = {
     (await apiClient.post<Record<string, unknown>>(`/marketplace/offers/${offerId}/accept`, { policyAccepted: true })).data,
   myTransactions: async () =>
     (await apiClient.get<Array<Record<string, unknown>>>("/marketplace/transactions/mine")).data,
+  tradeDetail: async (transactionId: string, signal?: AbortSignal) =>
+    (await apiClient.get<MarketplaceTradeDetail>(`/marketplace/transactions/${transactionId}`, { signal })).data,
+  requestTradeCancellation: async (transactionId: string, note: string) =>
+    (await apiClient.post<MarketplaceTradeDetail>(`/marketplace/transactions/${transactionId}/cancellation/request`, { note })).data,
+  respondToTradeCancellation: async (transactionId: string, action: "approve" | "reject" | "withdraw") =>
+    (await apiClient.post<MarketplaceTradeDetail>(`/marketplace/transactions/${transactionId}/cancellation/${action}`)).data,
+  openTradeDispute: async (transactionId: string, note: string) =>
+    (await apiClient.post<MarketplaceTradeDetail>(`/marketplace/transactions/${transactionId}/disputes`, { note })).data,
+  sendTradeRefund: async (transactionId: string, refundId: string, reference: string) =>
+    (await apiClient.post<MarketplaceTradeDetail>(`/marketplace/transactions/${transactionId}/refunds/${refundId}/sent`, { reference })).data,
+  confirmTradeRefund: async (transactionId: string, refundId: string) =>
+    (await apiClient.post<MarketplaceTradeDetail>(`/marketplace/transactions/${transactionId}/refunds/${refundId}/received`)).data,
   createPayment: async (transactionId: string, stage: "DEPOSIT" | "FINAL", provider: "VNPAY" | "BANK_TRANSFER" | "CASH_ON_DELIVERY") =>
     (await apiClient.post<Record<string, unknown>>(`/marketplace/transactions/${transactionId}/payments`, { stage, provider })).data,
   reportMarketplacePayment: async (paymentId: string, reference: string) =>

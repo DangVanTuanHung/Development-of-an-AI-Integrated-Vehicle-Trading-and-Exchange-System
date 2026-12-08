@@ -1,10 +1,11 @@
 import { ArrowUpRight, Bike, Check, CheckCircle2, CreditCard, HandCoins, MapPin, RefreshCw, ShieldCheck, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useAuth } from "@ebike/shared-code/hooks";
 import { formatMarketplacePrice, marketplaceAPI, resolveMarketplaceMediaUrl } from "../services/marketplace";
 import { marketplaceOfferStatusLabel, marketplacePaymentStatusLabel, marketplaceTransactionStatusLabel, marketplaceStatusTone, marketplaceTransactionProgress } from "../../../shared-code/src/utils/marketplaceStatus";
 import MarketplaceHandoverPanel from "../components/MarketplaceHandoverPanel";
+import MarketplaceTradeDetails from "../components/MarketplaceTradeDetails";
 import MarketplaceTradePaymentActions from "../components/MarketplaceTradePaymentActions";
 import "../styles/marketplace-deals.css";
 
@@ -34,6 +35,7 @@ function Progress({ status }: { status: unknown }) {
 
 const MarketplaceDealsPage = () => {
   const { user } = useAuth();
+  const { transactionId } = useParams();
   const [offers, setOffers] = useState<Row[]>([]);
   const [transactions, setTransactions] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -91,6 +93,8 @@ const MarketplaceDealsPage = () => {
       {!offers.length && !loading && <div className="deals-empty"><HandCoins size={32} /><h3>Chưa có đề nghị mua bán</h3><p>Các đề nghị bạn gửi hoặc nhận sẽ xuất hiện ở đây.</p><Link to="/">Khám phá xe <ArrowUpRight size={15} /></Link></div>}
     </section>
     <section className="deals-section" aria-labelledby="transactions-heading"><div className="deals-section__heading"><div><span className="deals-section__icon deals-section__icon--green"><CreditCard size={21} /></span><div><h2 id="transactions-heading">Thanh toán & bàn giao <span>{transactions.length}</span></h2><p>Theo dõi từng bước đến khi nhận xe.</p></div></div></div>
+      {transactionId && !loading && !error && !transactions.some(tx => tx.publicId === transactionId) &&
+        <p className="deals-alert" role="status">Không tìm thấy giao dịch trong tài khoản này.</p>}
       <div className="deals-list">{transactions.map(tx => {
         const seller = Number(tx.sellerId) === Number(user?.id);
         return <article key={String(tx.publicId)} className="deals-card deals-card--transaction">
@@ -106,6 +110,10 @@ const MarketplaceDealsPage = () => {
             {user && (seller || Number(tx.buyerId) === Number(user.id)) && <MarketplaceHandoverPanel
               transaction={tx} transactionId={String(tx.publicId)} status={String(tx.status)}
               buyer={!seller} busy={!!busy} act={task => act(String(tx.publicId), task)} />}
+            <Link to={transactionId === tx.publicId ? "/deals" : "/deals/" + tx.publicId} className="mt-3 inline-block text-sm font-semibold text-violet-700">
+              {transactionId === tx.publicId ? "Thu gọn chi tiết" : "Xem lịch sử và xử lý giao dịch"}
+            </Link>
+            {transactionId && transactionId === tx.publicId && <MarketplaceTradeDetails key={transactionId} id={transactionId} viewerId={user?.id == null ? undefined : Number(user.id)} busy={!!busy} onChange={load} />}
           </div>
         </article>;
       })}</div>

@@ -90,7 +90,7 @@ public class MarketplaceTransactionService {
         plan.put("buyerAgreedAt",tx.get("buyer_plan_agreed_at"));plan.put("sellerAgreedAt",tx.get("seller_plan_agreed_at"));plan.put("buyerConfirmedAt",tx.get("buyer_handover_confirmed_at"));plan.put("sellerConfirmedAt",tx.get("seller_handover_confirmed_at"));result.put("handover",plan);
         result.put("evidence",jdbc.queryForList("select public_id as \"publicId\",file_name as \"fileName\",mime_type as \"mimeType\",file_size as size,uploaded_by as \"uploadedBy\",created_at as \"createdAt\" from marketplace.transaction_evidence where transaction_id=? order by id",tx.get("id")));
         result.put("disputes",jdbc.queryForList("select public_id as \"publicId\",opened_by as \"openedBy\",description,status,resolution,created_at as \"createdAt\",resolved_at as \"resolvedAt\" from marketplace.disputes where transaction_id=? order by id desc",tx.get("id")));
-        result.put("history",jdbc.queryForList("select e.event_type as type,e.from_status as \"fromStatus\",e.to_status as \"toStatus\",e.note,u.username as actor,e.created_at as \"createdAt\" from marketplace.transaction_events e left join ebike_auth.users u on u.id=e.actor_id where e.transaction_id=? order by e.id desc",tx.get("id")));
+        result.put("history",jdbc.queryForList("select e.id,e.event_type as type,e.from_status as \"fromStatus\",e.to_status as \"toStatus\",e.note,u.username as actor,e.created_at as \"createdAt\" from marketplace.transaction_events e left join ebike_auth.users u on u.id=e.actor_id where e.transaction_id=? order by e.id desc",tx.get("id")));
         return result;
     }
     @Transactional
