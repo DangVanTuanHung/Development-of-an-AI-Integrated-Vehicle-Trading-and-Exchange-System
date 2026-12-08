@@ -24,6 +24,7 @@ const MarketplaceListingDetailPage = () => {
   const [summaryUnavailable, setSummaryUnavailable] = useState(false);
   const [error, setError] = useState("");
   const [offerOpen, setOfferOpen] = useState(false);
+  const [offerPolicyAccepted, setOfferPolicyAccepted] = useState(false);
   const [offerAmount, setOfferAmount] = useState("");
   const [offerMessage, setOfferMessage] = useState("");
   const [offerStatus, setOfferStatus] = useState("");
@@ -115,7 +116,7 @@ const MarketplaceListingDetailPage = () => {
   const submitOffer = async (event: FormEvent) => {
     event.preventDefault();
     const amount = Number(offerAmount);
-    if (!amount || amount <= 0) return;
+    if (!amount || amount <= 0 || !offerPolicyAccepted) return;
     setOfferSaving(true);
     setOfferStatus("");
     try {
@@ -123,6 +124,7 @@ const MarketplaceListingDetailPage = () => {
         amount,
         depositAmount: Math.round(amount * 0.1),
         message: offerMessage,
+        policyAccepted: offerPolicyAccepted,
       });
       setOfferStatus(
         "Đề nghị đã được gửi. Tiền cọc dự kiến là 10% và chỉ thanh toán sau khi người bán chấp nhận.",
@@ -352,8 +354,12 @@ const MarketplaceListingDetailPage = () => {
                   )}
                   . Chưa thu tiền ở bước này.
                 </p>
+                <label className="flex items-start gap-2 text-sm text-slate-700">
+                  <input type="checkbox" required checked={offerPolicyAccepted} onChange={event => setOfferPolicyAccepted(event.target.checked)} />
+                  Tôi đồng ý hoàn lại toàn bộ số tiền đã trả nếu hai bên thống nhất hủy giao dịch.
+                </label>
                 <button
-                  disabled={offerSaving}
+                  disabled={offerSaving || !offerPolicyAccepted}
                   className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-4 py-3 text-sm font-bold text-white disabled:opacity-50"
                 >
                   {offerSaving ? "Đang gửi..." : "Xác nhận đề nghị"}

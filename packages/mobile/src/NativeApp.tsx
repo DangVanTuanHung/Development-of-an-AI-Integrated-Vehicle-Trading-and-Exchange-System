@@ -212,7 +212,22 @@ export default function NativeApp() {
   const sendOffer = () => {
     if (!detail) return;
     if (!token) return go({ name: "auth" });
-    void run(async () => { const amount = Number(offerAmount); if (!Number.isFinite(amount) || amount <= 0) throw new Error("Nhập giá đề nghị hợp lệ."); await request(`/marketplace/listings/${detail.publicId}/offers`, token, { body: { amount, depositAmount: Math.round(amount * .1), message: offerMessage.trim() } }); setOfferAmount(""); setOfferMessage(""); Alert.alert("Đã gửi đề nghị", "Người bán sẽ nhận được đề nghị của bạn."); });
+    const amount = Number(offerAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setError("Nhập giá đề nghị hợp lệ.");
+      return;
+    }
+    Alert.alert("Chính sách hủy giao dịch", "Hoàn lại toàn bộ số tiền đã trả nếu hai bên thống nhất hủy giao dịch.", [
+      { text: "Quay lại", style: "cancel" },
+      { text: "Đồng ý và gửi", onPress: () => void run(async () => {
+        await request(`/marketplace/listings/${detail.publicId}/offers`, token, {
+          body: { amount, depositAmount: Math.round(amount * .1), message: offerMessage.trim(), policyAccepted: true },
+        });
+        setOfferAmount("");
+        setOfferMessage("");
+        Alert.alert("Đã gửi đề nghị", "Người bán sẽ nhận được đề nghị của bạn.");
+      }) },
+    ]);
   };
   const addComparison = (item: Listing) => { if (comparisonItems.length >= 3 && !comparisonItems.some(value => value.publicId === item.publicId)) { Alert.alert("Tối đa 3 xe", "Bỏ một xe trong bảng so sánh để thêm xe khác."); return; } setComparisonItems(current => current.some(value => value.publicId === item.publicId) ? current.filter(value => value.publicId !== item.publicId) : [...current, item]); };
 

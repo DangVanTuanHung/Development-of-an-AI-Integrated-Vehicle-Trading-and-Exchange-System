@@ -163,19 +163,32 @@ export const marketplaceAPI = {
     (await apiClient.get<{ typing: boolean }>(`/marketplace/conversations/${conversationId}/typing`)).data,
   conversations: async () =>
     (await apiClient.get<MarketplaceConversation[]>("/marketplace/conversations")).data,
-  createOffer: async (listingId: string, payload: { amount: number; depositAmount: number; message?: string }) =>
+  createOffer: async (listingId: string, payload: { amount: number; depositAmount: number; message?: string; policyAccepted: boolean }) =>
     (await apiClient.post<Record<string, unknown>>(`/marketplace/listings/${listingId}/offers`, payload)).data,
   myOffers: async () => (await apiClient.get<Array<Record<string, unknown>>>("/marketplace/offers/mine")).data,
   acceptOffer: async (offerId: string) =>
-    (await apiClient.post<Record<string, unknown>>(`/marketplace/offers/${offerId}/accept`)).data,
+    (await apiClient.post<Record<string, unknown>>(`/marketplace/offers/${offerId}/accept`, { policyAccepted: true })).data,
   myTransactions: async () =>
     (await apiClient.get<Array<Record<string, unknown>>>("/marketplace/transactions/mine")).data,
   createPayment: async (transactionId: string, stage: "DEPOSIT" | "FINAL", provider: "VNPAY" | "BANK_TRANSFER" | "CASH_ON_DELIVERY") =>
     (await apiClient.post<Record<string, unknown>>(`/marketplace/transactions/${transactionId}/payments`, { stage, provider })).data,
+  reportMarketplacePayment: async (paymentId: string, reference: string) =>
+    (await apiClient.post(`/marketplace/payments/${paymentId}/sent`, { reference })).data,
+  cancelMarketplacePayment: async (paymentId: string) =>
+    (await apiClient.post(`/marketplace/payments/${paymentId}/cancel`)).data,
   confirmMarketplacePayment: async (paymentId: string) =>
     (await apiClient.post<Record<string, unknown>>(`/marketplace/payments/${paymentId}/confirm`)).data,
-  confirmHandover: async (transactionId: string) =>
-    (await apiClient.post<Record<string, unknown>>(`/marketplace/transactions/${transactionId}/handover/confirm`)).data
+  proposeHandover: async (transactionId: string, payload: { scheduledAt: string; location: string; note?: string; revision: number }) =>
+    (await apiClient.post(`/marketplace/transactions/${transactionId}/handover/plan`, payload)).data,
+  agreeHandover: async (transactionId: string, revision: number) =>
+    (await apiClient.post(`/marketplace/transactions/${transactionId}/handover/agree`, { revision })).data,
+  confirmHandover: async (transactionId: string, revision: number) =>
+    (await apiClient.post<Record<string, unknown>>(`/marketplace/transactions/${transactionId}/handover/confirm`, { revision })).data,
+  uploadHandoverEvidence: async (transactionId: string, file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return (await apiClient.post(`/marketplace/transactions/${transactionId}/evidence`, body)).data;
+  }
 };
 
 export const formatMarketplacePrice = (price: number) =>

@@ -4,6 +4,8 @@ import { Link } from "react-router-dom";
 import { useAuth } from "@ebike/shared-code/hooks";
 import { formatMarketplacePrice, marketplaceAPI, resolveMarketplaceMediaUrl } from "../services/marketplace";
 import { marketplaceOfferStatusLabel, marketplacePaymentStatusLabel, marketplaceTransactionStatusLabel, marketplaceStatusTone, marketplaceTransactionProgress } from "../../../shared-code/src/utils/marketplaceStatus";
+import MarketplaceHandoverPanel from "../components/MarketplaceHandoverPanel";
+import MarketplaceTradePaymentActions from "../components/MarketplaceTradePaymentActions";
 import "../styles/marketplace-deals.css";
 
 type Row = Record<string, unknown>;
@@ -54,25 +56,6 @@ const MarketplaceDealsPage = () => {
     catch (cause) { setError(cause instanceof Error ? cause.message : "Thao tác chưa thể hoàn tất. Hãy thử lại."); }
     finally { locked.current = false; setBusy(""); }
   };
-  const transactionActions = (tx: Row) => {
-    const key = String(tx.publicId);
-    const isBuyer = Number(tx.buyerId) === Number(user?.id);
-    const isSeller = Number(tx.sellerId) === Number(user?.id);
-    const hasPendingPayment = tx.paymentStatus === "PENDING" || tx.paymentStatus === "PROCESSING";
-    if (isSeller && hasPendingPayment && tx.paymentPublicId) {
-      return <button disabled={busy === key} onClick={() => void act(key, () => marketplaceAPI.confirmMarketplacePayment(String(tx.paymentPublicId)))} className="rounded-full bg-emerald-600 px-5 py-3 text-sm font-bold text-white">{tx.paymentProvider === "CASH_ON_DELIVERY" ? "Xác nhận đã nhận tiền mặt & bàn giao" : "Xác nhận đã nhận chuyển khoản"}</button>;
-    }
-    if (isBuyer && tx.status === "DEPOSIT_PENDING" && !tx.paymentPublicId) {
-      return <><button disabled={busy === key} onClick={() => void act(key, () => marketplaceAPI.createPayment(key, "DEPOSIT", "BANK_TRANSFER"))} className="rounded-full bg-violet-600 px-5 py-3 text-sm font-bold text-white">Chuyển khoản tiền cọc</button><button disabled={busy === key} onClick={() => void act(key, () => marketplaceAPI.createPayment(key, "FINAL", "CASH_ON_DELIVERY"))} className="rounded-full border border-violet-200 bg-white px-5 py-3 text-sm font-bold text-violet-700">Tiền mặt khi nhận xe</button></>;
-    }
-    if (isBuyer && ["DEPOSIT_PAID", "INSPECTION_PENDING"].includes(String(tx.status)) && tx.paymentStage === "DEPOSIT" && tx.paymentStatus === "PAID") {
-      return <button disabled={busy === key} onClick={() => void act(key, () => marketplaceAPI.createPayment(key, "FINAL", "BANK_TRANSFER"))} className="rounded-full bg-violet-600 px-5 py-3 text-sm font-bold text-white">Chuyển khoản phần còn lại</button>;
-    }
-    if (isBuyer && tx.status === "FULLY_PAID") {
-      return <button disabled={busy === key} onClick={() => void act(key, () => marketplaceAPI.confirmHandover(key))} className="rounded-full bg-emerald-600 px-5 py-3 text-sm font-bold text-white">Xác nhận đã nhận xe</button>;
-    }
-    return null;
-  };
 
   const waiting = offers.filter(row => ["PENDING", "COUNTERED"].includes(String(row.status))).length;
   const active = transactions.filter(row => !["COMPLETED", "CANCELLED", "REFUNDED"].includes(String(row.status))).length;
@@ -97,7 +80,11 @@ const MarketplaceDealsPage = () => {
             <dl className="deals-amounts"><div><dt>Giá đề nghị</dt><dd>{money(offer.amount)}</dd></div><div><dt>Tiền cọc dự kiến</dt><dd>{money(offer.depositAmount)}</dd></div></dl>
             {!!offer.message && <p className="deals-message">{String(offer.message)}</p>}
             {seller && <details className="deals-contact"><summary>Thông tin liên hệ người mua</summary><div><p><b>Họ tên:</b> {valueOrMissing(offer.buyerName)}</p><p><b>Điện thoại:</b> {valueOrMissing(offer.buyerPhone)}</p><p><b>Email:</b> {valueOrMissing(offer.buyerEmail)}</p><p><b>Nơi ở:</b> {valueOrMissing(offer.buyerAddress)}</p></div></details>}
-            {offer.status === "PENDING" && seller && <div className="deals-card__actions"><button type="button" disabled={!!busy} onClick={() => void act(String(offer.publicId), () => marketplaceAPI.acceptOffer(String(offer.publicId)))} className="deals-button"><CheckCircle2 size={17} />{busy === String(offer.publicId) ? "Đang chấp nhận..." : "Chấp nhận đề nghị"}</button></div>}
+            {offer.status === "PENDING" && seller && <div className="deals-card__actions"><button type="button" disabled={!!busy} onClick={() => {
+              if (window.confirm("Bạn đồng ý chấp nhận đề nghị và hoàn lại toàn bộ số tiền đã trả nếu hai bên thống nhất hủy giao dịch?")) {
+                void act(String(offer.publicId), () => marketplaceAPI.acceptOffer(String(offer.publicId)));
+              }
+            }} className="deals-button"><CheckCircle2 size={17} />{busy === String(offer.publicId) ? "Đang chấp nhận..." : "Chấp nhận đề nghị"}</button></div>}
           </div>
         </article>;
       })}</div>
@@ -114,7 +101,11 @@ const MarketplaceDealsPage = () => {
             <dl className="deals-amounts"><div><dt>Giá chốt</dt><dd>{money(tx.agreedPrice)}</dd></div><div><dt>Tiền cọc thỏa thuận</dt><dd>{money(tx.depositAmount)}</dd></div></dl>
             <Progress status={tx.status} />
             {!!tx.paymentReference && <div className="deals-payment"><div className="deals-payment__heading"><span><CreditCard size={16} />{tx.paymentProvider === "CASH_ON_DELIVERY" ? "Tiền mặt khi nhận xe" : tx.paymentStage === "DEPOSIT" ? "Chuyển khoản tiền cọc" : "Chuyển khoản phần còn lại"}</span><strong>{money(tx.paymentAmount)}</strong></div><div className="deals-payment__details"><span>Mã thanh toán: <b>{String(tx.paymentReference)}</b></span><Status value={tx.paymentStatus} payment /></div></div>}
-            <div className="deals-card__actions">{transactionActions(tx)}</div>
+            <div className="deals-card__actions">{user && <MarketplaceTradePaymentActions transaction={tx}
+              transactionId={String(tx.publicId)} viewerId={Number(user.id)} busy={!!busy} act={task => act(String(tx.publicId), task)} />}</div>
+            {user && (seller || Number(tx.buyerId) === Number(user.id)) && <MarketplaceHandoverPanel
+              transaction={tx} transactionId={String(tx.publicId)} status={String(tx.status)}
+              buyer={!seller} busy={!!busy} act={task => act(String(tx.publicId), task)} />}
           </div>
         </article>;
       })}</div>
