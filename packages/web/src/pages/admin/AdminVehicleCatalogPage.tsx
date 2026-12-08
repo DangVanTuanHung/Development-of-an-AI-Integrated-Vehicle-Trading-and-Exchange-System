@@ -90,7 +90,7 @@ export default function AdminVehicleCatalogPage() {
       </fieldset>
     </form>}
     {loading ? <p role="status">Đang tải...</p> : <div className="grid gap-3 sm:grid-cols-2">{visible.map(row => <article key={row.id} className="flex items-center justify-between gap-3 rounded-xl border bg-white p-4">
-      <div><b>{row.name}</b><p className="text-xs text-slate-500">{row.slug} · {row.active ? "Đang sử dụng" : "Ngừng sử dụng"}</p></div>
+      <div><b>{row.name}</b>{kind === "models" && <p className="text-sm text-slate-600">{brands.find(item => item.id === row.brand_id)?.name || "Hãng chưa xác định"} · {categories.find(item => item.id === row.category_id)?.name || "Loại chưa xác định"}</p>}<p className="text-xs text-slate-500">{row.slug} · {row.active ? "Đang sử dụng" : "Ngừng sử dụng"}</p></div>
       <button type="button" disabled={busy} className={cls} onClick={() => { setError(""); setSuccess(""); setForm({ id: row.id, name: row.name, slug: row.slug, active: row.active, brandId: String(row.brand_id || ""), categoryId: String(row.category_id || "") }); }}>Sửa</button>
     </article>)}</div>}
     {!loading && !visible.length && !error && <p>Không có mục phù hợp với bộ lọc.</p>}
