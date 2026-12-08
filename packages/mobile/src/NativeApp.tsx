@@ -137,7 +137,10 @@ export default function NativeApp() {
     if (path === "/auth") return go({ name: "auth" });
     if (path === "/store") return reset(root);
     if (path === "/favorites") return requireAuth({ name: "favorites" });
-    if (path === "/my-listings") return requireAuth({ name: "mine" });
+    if (path.split("?")[0] === "/my-listings") {
+      const id = new URLSearchParams(path.split("?")[1] || "").get("listing");
+      return requireAuth({ name: "mine", id: id && /^[0-9a-f-]{36}$/i.test(id) ? id : undefined });
+    }
     const sellerMatch = path.match(/^\/seller\/(\d+)(?:\?.*)?$/);
     if (sellerMatch) return go({ name: "seller", id: sellerMatch[1] });
     if (path === "/profile") return requireAuth({ name: "profile" });
@@ -385,14 +388,14 @@ export default function NativeApp() {
     if (!token) content = <Page><Button label="Đăng nhập để quản lý" onPress={() => requireAuth(route)} /></Page>;
     else if (!profile) content = <View style={styles.center}><ActivityIndicator color={purple} /></View>;
     else if (!allowed) content = <Page><SectionTitle title="Không có quyền truy cập" subtitle="Tài khoản này không có vai trò phù hợp." /></Page>;
-    else if (section === "products" && scope === "manager") content = <MyListingsScreen token={token} onCreate={() => go({ name: "sell" })} onEdit={id => go({ name: "sell", id })} onPreview={id => go({ name: "detail", id, path: "mine" })} />;
+    else if (section === "products" && scope === "manager") content = <MyListingsScreen key={route.id || "mine"} token={token} listingId={route.id} onCreate={() => go({ name: "sell" })} onEdit={id => go({ name: "sell", id })} onPreview={id => go({ name: "detail", id, path: "mine" })} />;
     else if (section === "support") content = <StaffSupportScreen key={scope + ":" + (route.id ?? "all")} token={token} scope={scope} ticketId={route.id} />;
     else if (scope === "admin" && section === "accounts") content = <AdminAccountsScreen token={token} ownId={profile.userId} />;
     else if (scope === "admin" && section === "catalog") content = <AdminCatalogScreen token={token} />;
     else if (["listings", "reports", "transactions"].includes(section)) content = <StaffOperationsScreen token={token} view={section as OperationsView} staffId={profile.userId} onNavigate={view => go({ name: "staff", path: `/${scope}/${view}` })} onListing={id => go({ name: "detail", id, path: "staff" })} />;
     else content = <StaffHomeScreen token={token} scope={scope} onOpen={next => openPath(next, "Quản trị")} />;
   } else if (route.name === "mine") {
-    content = token ? <MyListingsScreen token={token} onCreate={() => go({ name: "sell" })} onEdit={id => go({ name: "sell", id })} onPreview={id => go({ name: "detail", id, path: "mine" })} /> : <Page><Button label="Đăng nhập để quản lý tin" onPress={() => requireAuth(route)} /></Page>;
+    content = token ? <MyListingsScreen key={route.id || "mine"} token={token} listingId={route.id} onCreate={() => go({ name: "sell" })} onEdit={id => go({ name: "sell", id })} onPreview={id => go({ name: "detail", id, path: "mine" })} /> : <Page><Button label="Đăng nhập để quản lý tin" onPress={() => requireAuth(route)} /></Page>;
   } else if (route.name === "profile") {
     content = token ? <AccountScreen profile={profile} loading={profileLoading || !profile && !error} busy={busy} error={error} notice={accountNotice} counts={counts}
       firstName={firstName} lastName={lastName} phone={phone} onFirstName={setFirstName} onLastName={setLastName} onPhone={setPhone}

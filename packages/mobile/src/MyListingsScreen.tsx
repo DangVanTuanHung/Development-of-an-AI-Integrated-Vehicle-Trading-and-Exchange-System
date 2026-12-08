@@ -23,8 +23,8 @@ const filters: { value: Filter; label: string }[] = [
   { value: "ALL", label: "Tất cả" },
 ];
 
-export default function MyListingsScreen({ token, onCreate, onEdit, onPreview }: {
-  token: string; onCreate: () => void; onEdit: (id: string) => void; onPreview: (id: string) => void;
+export default function MyListingsScreen({ token, listingId, onCreate, onEdit, onPreview }: {
+  token: string; listingId?: string; onCreate: () => void; onEdit: (id: string) => void; onPreview: (id: string) => void;
 }) {
   const [items, setItems] = useState<OwnListing[]>([]);
   const [filter, setFilter] = useState<Filter>("ACTIVE");
@@ -80,7 +80,7 @@ export default function MyListingsScreen({ token, onCreate, onEdit, onPreview }:
 
   const matches = (item: OwnListing) => (filter === "ALL" || filter === "ACTIVE" && item.status !== "ARCHIVED" || item.status === filter)
     && (!query.trim() || `${item.title} ${item.province} ${item.district || ""}`.toLocaleLowerCase("vi-VN").includes(query.trim().toLocaleLowerCase("vi-VN")));
-  const visible = items.filter(matches);
+  const visible = items.filter(item => item.publicId === listingId || matches(item)).sort((a, b) => Number(b.publicId === listingId) - Number(a.publicId === listingId));
   const count = (value: Filter) => items.filter(item => value === "ALL" || value === "ACTIVE" && item.status !== "ARCHIVED" || item.status === value).length;
 
   return <ScrollView style={s.screen} contentContainerStyle={s.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />} keyboardShouldPersistTaps="handled">
@@ -100,6 +100,7 @@ export default function MyListingsScreen({ token, onCreate, onEdit, onPreview }:
         <Pressable accessibilityRole="button" accessibilityLabel={`Xem tin ${item.title}`} onPress={() => onPreview(item.publicId)}>
           {image ? <MediaPreview uri={image} style={s.image} /> : <View style={[s.image, s.placeholder]}><Text style={s.placeholderText}>Chưa có ảnh</Text></View>}
           <View style={s.body}>
+            {item.publicId === listingId && <Text style={s.status}>Tin đang xem</Text>}
             <Text style={s.status}>{statusText[item.status] || item.status}</Text>
             <Text style={s.name} numberOfLines={2}>{item.title}</Text>
             <Text style={s.price}>{priceText(item.price)}</Text>
