@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { filterVehicleCatalog } from "../../shared-code/src/utils/vehicleCatalog";
 import { request } from "./api";
 import { Action, Choices, ErrorNotice, Input, colors, errorMessage, ui } from "./ui";
 
@@ -11,6 +12,8 @@ const kinds: { value: Kind; label: string }[] = [{ value: "categories", label: "
 const slugify = (name: string) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 export default function AdminCatalogScreen({ token }: { token: string }) {
+  const [keyword, setKeyword] = useState("");
+  const [status, setStatus] = useState("");
   const [kind, setKind] = useState<Kind>("categories");
   const [rows, setRows] = useState<Entry[]>([]);
   const [brands, setBrands] = useState<Entry[]>([]);
@@ -51,9 +54,12 @@ export default function AdminCatalogScreen({ token }: { token: string }) {
       if (mounted.current && captured === version.current) { setForm(null); await load(); }
     } catch (cause) { if (mounted.current && captured === version.current) setError(errorMessage(cause)); } finally { saveLock.current = false; if (mounted.current) setBusy(false); }
   };
+  const visible = filterVehicleCatalog(rows, keyword, status);
   return <ScrollView contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />} keyboardShouldPersistTaps="handled">
     <Text style={ui.title}>Danh mục phương tiện</Text><Text style={ui.muted}>Quản lý loại xe, hãng và dòng xe dùng chung với web.</Text>
     <Choices value={kind} options={kinds} onChange={value => { if (!saveLock.current) setKind(value as Kind); }} />
+    <Input label="Tìm tên hoặc mã danh mục" value={keyword} onChangeText={setKeyword} maxLength={120} />
+    <Choices label="Trạng thái danh mục" value={status} onChange={setStatus} options={[{ value: "", label: "Tất cả" }, { value: "active", label: "Đang dùng" }, { value: "inactive", label: "Đã ngừng" }]} />
     <ErrorNotice text={error} />
     <Action title={form ? "Đóng biểu mẫu" : "+ Thêm mục"} secondary disabled={busy || loading} onPress={() => setForm(form ? null : empty())} />
     {form ? <View style={s.card}>
@@ -64,12 +70,12 @@ export default function AdminCatalogScreen({ token }: { token: string }) {
       <View style={s.switch}><Switch disabled={busy} value={form.active} onValueChange={active => setForm({ ...form, active })} /><Text style={ui.text}>Đang sử dụng</Text></View>
       <Action title={busy ? "Đang lưu..." : "Lưu danh mục"} disabled={busy} onPress={() => void save()} />
     </View> : null}
-    {loading ? <ActivityIndicator color={colors.purple} /> : rows.map(item => <View key={item.id} style={s.card}>
+    {loading ? <ActivityIndicator color={colors.purple} /> : visible.map(item => <View key={item.id} style={s.card}>
       <Text style={s.name}>{item.name}</Text><Text style={ui.muted}>{item.slug} · {item.active ? "Đang dùng" : "Đã ngừng"}</Text>
       {kind === "models" ? <Text style={ui.muted}>{brands.find(brand => brand.id === item.brand_id)?.name || ""} · {categories.find(category => category.id === item.category_id)?.name || ""}</Text> : null}
       <Action title={`Sửa ${item.name}`} secondary disabled={busy} onPress={() => setForm({ id: item.id, name: item.name, slug: item.slug, active: item.active, brandId: item.brand_id ? String(item.brand_id) : "", categoryId: item.category_id ? String(item.category_id) : "" })} />
     </View>)}
-    {!loading && !rows.length ? <Text style={ui.muted}>Chưa có mục nào trong danh mục này.</Text> : null}
+    {!loading && !visible.length ? <Text style={ui.muted}>Không có mục phù hợp với bộ lọc.</Text> : null}
   </ScrollView>;
 }
 const s = StyleSheet.create({ page: { padding: 18, paddingBottom: 40 }, card: { backgroundColor: "white", borderWidth: 1, borderColor: "#e9ddf5", borderRadius: 16, padding: 15, marginBottom: 12 }, name: { color: "#24133d", fontSize: 17, fontWeight: "800" }, switch: { flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 10 } });
