@@ -105,10 +105,18 @@ function SellerProfile({ sellerId }: { sellerId?: string }) {
         tag: tag || undefined,
         comment: comment.trim(),
       });
-      setProfile(await marketplaceAPI.sellerProfile(profile.id));
+      setProfile(current => current ? {
+        ...current,
+        reviewableTransactions: current.reviewableTransactions.filter(item => item.kind !== transaction.kind || item.publicId !== transaction.publicId),
+      } : current);
       setTransactionKey(""); setComment(""); setTag(""); setRating(5);
       setRatingFilter(0); setTagFilter("");
       setReviewStatus("Đã gửi đánh giá của bạn.");
+      try {
+        setProfile(await marketplaceAPI.sellerProfile(profile.id));
+      } catch {
+        setReviewStatus("Đã gửi đánh giá. Tải lại trang để xem đánh giá vừa đăng.");
+      }
     } catch {
       setReviewStatus("Không thể gửi đánh giá. Vui lòng kiểm tra giao dịch và thử lại.");
     } finally {
