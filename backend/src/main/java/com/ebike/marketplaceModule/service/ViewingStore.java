@@ -488,7 +488,7 @@ public class ViewingStore {
             (rs,n)->new Busy(rs.getTimestamp(1).toInstant(),rs.getTimestamp(2).toInstant()),buyer,seller,buyer,seller);
     }
     public void notice(long recipient,UUID request,String title,String message) {
-        jdbc.update("insert into ebike_user.notifications(user_id,type,title,message,target_url,created_at) values (?,'APPOINTMENT',?,?,?,now() at time zone 'Asia/Ho_Chi_Minh')",
+        jdbc.update("insert into ebike_user.notifications(user_id,type,title,message,target_url,created_at) values (?,'APPOINTMENT',?,?,?,now() at time zone 'UTC')",
             recipient,title,message,"/viewings?request="+request);
         if (TransactionSynchronizationManager.isSynchronizationActive()) TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override public void afterCommit() { stream.sendUnreadCount(recipient); }
