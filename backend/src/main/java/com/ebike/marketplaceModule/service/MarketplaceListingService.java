@@ -293,6 +293,57 @@ public class MarketplaceListingService {
     }
 
     @Transactional(readOnly = true)
+    public SellerSummaryResponse summaryForSeller(long sellerId, boolean verified) {
+        Map<String, Object> counts = jdbcTemplate.queryForMap("""
+            select count(*) filter (where status in ('SOLD','EXCHANGED')) as sold_count,
+                   count(*) filter (where status in ('PUBLISHED','RESERVED')) as active_count
+            from marketplace.vehicle_listings where seller_id = ?
+            """, sellerId);
+        Map<String, Object> replies = jdbcTemplate.queryForMap("""
+            with buyer_threads as (
+                select c.id as conversation_id,
+                       (select min(m.id) from marketplace.messages m
+                        where m.conversation_id = c.id and m.sender_id <> ?
+                          and m.message_type <> 'SYSTEM' and m.deleted_at is null) as first_buyer_message_id
+                from marketplace.conversations c
+                join marketplace.vehicle_listings l on l.id = c.listing_id
+                where l.seller_id = ? and c.conversation_type = 'LISTING'
+            )
+            select count(*) filter (where first_buyer_message_id is not null) as contacted_count,
+                   count(*) filter (where first_buyer_message_id is not null and exists (
+                       select 1 from marketplace.messages m
+                       where m.conversation_id = buyer_threads.conversation_id
+                         and m.sender_id = ? and m.id > buyer_threads.first_buyer_message_id
+                         and m.deleted_at is null
+                   )) as replied_count
+            from buyer_threads
+            """, sellerId, sellerId, sellerId);
+        long contacted = ((Number) replies.get("contacted_count")).longValue();
+        long replied = ((Number) replies.get("replied_count")).longValue();
+        java.sql.Timestamp lastReply = jdbcTemplate.queryForObject("""
+            select max(m.created_at) from marketplace.messages m
+            join marketplace.conversations c on c.id = m.conversation_id
+            join marketplace.vehicle_listings l on l.id = c.listing_id
+            where l.seller_id = ? and c.conversation_type = 'LISTING'
+              and m.sender_id = ? and m.deleted_at is null and m.message_type <> 'SYSTEM'
+            """, java.sql.Timestamp.class, sellerId, sellerId);
+        Map<String, Object> ratings = jdbcTemplate.queryForMap("""
+            select count(*) as review_count, avg(rating) as average_rating
+            from marketplace.seller_reviews where seller_id = ? and status = 'VISIBLE'
+            """, sellerId);
+        return new SellerSummaryResponse(
+            verified,
+            ((Number) counts.get("sold_count")).longValue(),
+            ((Number) counts.get("active_count")).longValue(),
+            contacted == 0 ? null : (int) Math.round(replied * 100.0 / contacted),
+            contacted,
+            lastReply == null ? null : lastReply.toInstant(),
+            ratings.get("average_rating") == null ? null : ((Number) ratings.get("average_rating")).doubleValue(),
+            ((Number) ratings.get("review_count")).longValue()
+        );
+    }
+
+    @Transactional(readOnly = true)
     public ListingResponse visibleDetail(UUID id, org.springframework.security.core.Authentication auth) {
         VehicleListing listing = listingRepository.findByPublicId(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         boolean owner = auth != null && listing.getSeller().getUsername().equals(auth.getName());
