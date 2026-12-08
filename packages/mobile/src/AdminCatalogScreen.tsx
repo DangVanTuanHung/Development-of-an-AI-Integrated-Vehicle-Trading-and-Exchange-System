@@ -21,6 +21,7 @@ export default function AdminCatalogScreen({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const version = useRef(0);
+  const saveLock = useRef(false);
   const mounted = useRef(false);
   const load = useCallback(async (manual = false) => {
     const captured = ++version.current;
@@ -38,34 +39,35 @@ export default function AdminCatalogScreen({ token }: { token: string }) {
     return () => { mounted.current = false; version.current++; };
   }, [load]);
   const save = async () => {
-    if (!form || busy) return;
+    if (!form || saveLock.current) return;
     if (!form.name.trim() || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(form.slug) || kind === "models" && (!form.brandId || !form.categoryId)) {
       setError("Nhập tên, mã hợp lệ và chọn hãng/loại xe cho dòng xe."); return;
     }
-    setBusy(true); setError("");
+    const captured = version.current;
+    saveLock.current = true; setBusy(true); setError("");
     try {
       await request(`/admin/vehicle-catalog/${kind}`, token, { body: { id: form.id ?? null, name: form.name.trim(), slug: form.slug, active: form.active,
         brandId: kind === "models" ? Number(form.brandId) : null, categoryId: kind === "models" ? Number(form.categoryId) : null } });
-      setForm(null); await load();
-    } catch (cause) { if (mounted.current && captured === version.current) setError(errorMessage(cause)); } finally { setBusy(false); }
+      if (mounted.current && captured === version.current) { setForm(null); await load(); }
+    } catch (cause) { if (mounted.current && captured === version.current) setError(errorMessage(cause)); } finally { saveLock.current = false; if (mounted.current) setBusy(false); }
   };
   return <ScrollView contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />} keyboardShouldPersistTaps="handled">
     <Text style={ui.title}>Danh mục phương tiện</Text><Text style={ui.muted}>Quản lý loại xe, hãng và dòng xe dùng chung với web.</Text>
-    <Choices value={kind} options={kinds} onChange={value => setKind(value as Kind)} />
+    <Choices value={kind} options={kinds} onChange={value => { if (!saveLock.current) setKind(value as Kind); }} />
     <ErrorNotice text={error} />
-    <Action title={form ? "Đóng biểu mẫu" : "+ Thêm mục"} secondary onPress={() => setForm(form ? null : empty())} />
+    <Action title={form ? "Đóng biểu mẫu" : "+ Thêm mục"} secondary disabled={busy || loading} onPress={() => setForm(form ? null : empty())} />
     {form ? <View style={s.card}>
       <Text style={s.name}>{form.id ? "Sửa danh mục" : "Thêm danh mục"}</Text>
-      <Input label="Tên" value={form.name} onChangeText={name => setForm({ ...form, name, slug: form.id || form.slug && form.slug !== slugify(form.name) ? form.slug : slugify(name) })} maxLength={120} />
-      <Input label="Mã (slug)" value={form.slug} onChangeText={slug => setForm({ ...form, slug })} autoCapitalize="none" maxLength={140} />
+      <Input editable={!busy} label="Tên" value={form.name} onChangeText={name => setForm({ ...form, name, slug: form.id || form.slug && form.slug !== slugify(form.name) ? form.slug : slugify(name) })} maxLength={120} />
+      <Input editable={!busy} label="Mã (slug)" value={form.slug} onChangeText={slug => setForm({ ...form, slug })} autoCapitalize="none" maxLength={140} />
       {kind === "models" ? <><Choices label="Hãng" value={form.brandId} options={brands.filter(item => item.active || String(item.id) === form.brandId).map(item => ({ value: String(item.id), label: item.name }))} onChange={brandId => setForm({ ...form, brandId })} /><Choices label="Loại xe" value={form.categoryId} options={categories.filter(item => item.active || String(item.id) === form.categoryId).map(item => ({ value: String(item.id), label: item.name }))} onChange={categoryId => setForm({ ...form, categoryId })} /></> : null}
-      <View style={s.switch}><Switch value={form.active} onValueChange={active => setForm({ ...form, active })} /><Text style={ui.text}>Đang sử dụng</Text></View>
+      <View style={s.switch}><Switch disabled={busy} value={form.active} onValueChange={active => setForm({ ...form, active })} /><Text style={ui.text}>Đang sử dụng</Text></View>
       <Action title={busy ? "Đang lưu..." : "Lưu danh mục"} disabled={busy} onPress={() => void save()} />
     </View> : null}
     {loading ? <ActivityIndicator color={colors.purple} /> : rows.map(item => <View key={item.id} style={s.card}>
       <Text style={s.name}>{item.name}</Text><Text style={ui.muted}>{item.slug} · {item.active ? "Đang dùng" : "Đã ngừng"}</Text>
       {kind === "models" ? <Text style={ui.muted}>{brands.find(brand => brand.id === item.brand_id)?.name || ""} · {categories.find(category => category.id === item.category_id)?.name || ""}</Text> : null}
-      <Action title={`Sửa ${item.name}`} secondary onPress={() => setForm({ id: item.id, name: item.name, slug: item.slug, active: item.active, brandId: item.brand_id ? String(item.brand_id) : "", categoryId: item.category_id ? String(item.category_id) : "" })} />
+      <Action title={`Sửa ${item.name}`} secondary disabled={busy} onPress={() => setForm({ id: item.id, name: item.name, slug: item.slug, active: item.active, brandId: item.brand_id ? String(item.brand_id) : "", categoryId: item.category_id ? String(item.category_id) : "" })} />
     </View>)}
     {!loading && !rows.length ? <Text style={ui.muted}>Chưa có mục nào trong danh mục này.</Text> : null}
   </ScrollView>;
