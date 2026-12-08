@@ -32,7 +32,7 @@ public class MarketplaceDiscoveryService {
   String query=f.get("q");
   if(query!=null&&!query.isBlank()){
    if(query.length()>200)throw bad("Từ khóa quá dài.");
-   for(String term:query.trim().split("\s+")){
+   for(String term:query.trim().split("\\s+")){
     sql.append(" and (concat_ws(' ',l.title,l.description,b.name,m.name,l.province,l.district) ilike ?)");
     values.add("%"+term.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%");
    }
