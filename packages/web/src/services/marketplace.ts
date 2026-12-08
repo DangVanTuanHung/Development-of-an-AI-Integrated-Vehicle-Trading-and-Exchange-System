@@ -1,3 +1,5 @@
+import type { SavedMarketplaceSearch } from "../../../shared-code/src/utils/marketplaceSavedSearch";
+import type { ListingManagementAction, ListingManagementStatistics } from "../../../shared-code/src/utils/marketplaceListingManagement";
 import type { MarketplaceCounterOffer, MarketplaceOffer } from "../../../shared-code/src/utils/marketplaceOfferNegotiation";
 import type { MarketplaceTradeDetail } from "../../../shared-code/src/utils/marketplaceTradeDetail";
 import { apiClient } from "@ebike/shared-code/api";
@@ -60,10 +62,19 @@ export type MarketplaceDraftAdvice = { title: string; description: string; sugge
 export type MarketplaceVisionResult = { visionAvailable: boolean; title?: string; description?: string; categorySlug?: string; brand?: string; model?: string; variant?: string; manufactureYear?: number; registrationYear?: number; mileageKm?: number; exteriorColor?: string; fuelType?: string; transmission?: string; engineCapacityCc?: number; rangeKm?: number; seats?: number; origin?: string; condition?: string; confidence: number; detectedFeatures: string[]; imageFeedback: string[]; requiredFields: string[] };
 
 export const marketplaceAPI = {
+  recordView: async (id: string) => { await apiClient.post("/marketplace/discovery/recent/" + id); },
+  recentViews: async (signal?: AbortSignal) => (await apiClient.get<MarketplaceListing[]>("/marketplace/discovery/recent", { signal })).data,
+  clearRecentViews: async () => { await apiClient.delete("/marketplace/discovery/recent"); },
   categories: async () => (await apiClient.get<MarketplaceCategory[]>("/marketplace/categories")).data,
     brands: async () => (await apiClient.get<MarketplaceBrand[]>("/marketplace/brands")).data,
     models: async () => (await apiClient.get<MarketplaceModel[]>("/marketplace/models")).data,
   listings: async () => (await apiClient.get<MarketplaceListing[]>("/marketplace/listings")).data,
+  savedSearches: async (signal?: AbortSignal) =>
+    (await apiClient.get<SavedMarketplaceSearch[]>("/marketplace/discovery/saved", { signal })).data,
+  saveSearch: async (name: string, filters: Record<string, string>) =>
+    (await apiClient.post("/marketplace/discovery/saved", { name, filters })).data,
+  removeSearch: async (id: number) =>
+    (await apiClient.delete("/marketplace/discovery/saved/" + id)).data,
   ownListings: async () => (await apiClient.get<MarketplaceListing[]>("/marketplace/seller/listings")).data,
   detail: async (publicId: string) => (await apiClient.get<MarketplaceListing>(`/marketplace/listings/${publicId}`)).data,
   sellerSummary: async (publicId: string) =>
@@ -80,6 +91,10 @@ export const marketplaceAPI = {
     (await apiClient.post<MarketplaceListing>(`/marketplace/listings/${id}/edit`, payload)).data,
   removeListingImage: async (id: string, url: string) =>
     (await apiClient.post<MarketplaceListing>(`/marketplace/listings/${id}/remove-image`, { url })).data,
+  manageListing: async (id: string, action: ListingManagementAction) =>
+    (await apiClient.post<MarketplaceListing>(`/marketplace/listings/${id}/manage/${action}`)).data,
+  listingStatistics: async (id: string, signal?: AbortSignal) =>
+    (await apiClient.get<ListingManagementStatistics>(`/marketplace/listings/${id}/statistics`, { signal })).data,
   withdrawListing: async (id: string) =>
     (await apiClient.post<MarketplaceListing>(`/marketplace/listings/${id}/withdraw`)).data,
   createListing: async (payload: Record<string, unknown>) =>

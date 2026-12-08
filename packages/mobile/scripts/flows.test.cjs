@@ -81,6 +81,46 @@ async function press(tree, label) { await act(async () => { const nodes = tree.r
 async function nativeInput(tree, label, value) { await act(async () => { const field = tree.root.findAllByType('TextInput').find(node => node.props.accessibilityLabel === label); assert.ok(field, `Input ${label} exists`); field.props.onChangeText(value); await flush(); }); }
 
 (async () => {
+  await test('recent vehicles require confirmation and clear only the signed-in history', async () => {
+    const Recent = require('../src/RecentViews').default;
+    handle = async (url, token, options = {}) => options.method === 'DELETE' ? {} : [listing];
+    let opened;
+    const tree = await render(Recent, { token: 'recent-test', onDetail(id) { opened = id; } });
+    await action(tree, listing.title);
+    assert.equal(opened, listing.publicId);
+    await action(tree, 'Xóa lịch sử xe đã xem');
+    assert.equal(calls.some(call => call.method === 'DELETE'), false);
+    await act(async () => { lastAlert[2].find(button => button.text === 'Xóa lịch sử').onPress(); await flush(); });
+    assert.ok(calls.some(call => call.url === '/marketplace/discovery/recent' && call.method === 'DELETE'));
+    assert.equal(tree.root.findAllByType(Action).some(node => node.props.title === listing.title), false);
+    await dispose(tree);
+  });
+  await test('saved catalog filters round-trip province category brand and price', async () => {
+    const { savedSearchFilters, savedSearchLink } = require('../../shared-code/src/utils/marketplaceSavedSearch');
+    const filters = readMarketplaceFilters('?category=xe-tai&province=TP.HCM&brand=3&minPrice=10&sort=priceAsc');
+    const stored = savedSearchFilters(filters, 9, 'Ho Chi Minh');
+    assert.equal(stored.province, 'Ho Chi Minh');
+    const reopened = readMarketplaceFilters(savedSearchLink({ filters: stored }, [{ id: 9, slug: 'xe-thuong-mai' }]).split('?')[1]);
+    assert.deepEqual(reopened, filters);
+    const Saved = require('../src/SavedSearches').default;
+    let searches = [];
+    handle = async (url, token, options = {}) => {
+      if (options.body) { searches = [{ id: 1, name: options.body.name, filters: options.body.filters }]; return {}; }
+      if (options.method === 'DELETE') { searches = []; return {}; }
+      return searches;
+    };
+    let opened;
+    const tree = await render(Saved, { token: 'saved-test', filters, categories: [{ id: 9, slug: 'xe-thuong-mai' }],
+      provinces: [{ value: 'ho chi minh', label: 'Ho Chi Minh' }], onOpen(path) { opened = path; } });
+    await input(tree, 'Tên bộ lọc', '  Xe gia đình  ');
+    await action(tree, 'Lưu bộ lọc hiện tại');
+    assert.equal(calls.find(call => call.body).body.name, 'Xe gia đình');
+    await action(tree, 'Xe gia đình');
+    assert.equal(readMarketplaceFilters(opened.split('?')[1]).brandId, '3');
+    await action(tree, 'Xóa bộ lọc Xe gia đình');
+    assert.equal(searches.length, 0);
+    await dispose(tree);
+  });
   await test('catalog links restore brand and price filters and support Vietnamese aliases', async () => {
     const search = '?q=Honda+xe&province=TP.HCM&brand=3&maxPrice=45000000&sort=priceAsc';
     const filters = readMarketplaceFilters(search);

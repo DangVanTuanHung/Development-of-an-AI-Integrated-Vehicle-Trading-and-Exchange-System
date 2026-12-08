@@ -15,6 +15,7 @@ public class MarketplaceDiscoveryController {
  @PostMapping("/saved") public void save(Authentication a,@RequestBody Saved body){service.save(a.getName(),body.name(),body.filters()==null?Map.of():body.filters());}
  @DeleteMapping("/saved/{id}") public void remove(Authentication a,@PathVariable long id){service.remove(a.getName(),id);}
  @PostMapping("/recent/{id}") public void view(Authentication a,@PathVariable UUID id){service.view(a.getName(),id);}
+ @DeleteMapping("/recent") public void clearRecent(Authentication a){service.clearRecent(a.getName());}
  @GetMapping("/recent") public Object recent(Authentication a){return service.recent(a.getName());}
  @PostMapping("/comparison") public void saveComparison(Authentication a,@RequestBody Compare body){if(body.ids()==null)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);service.saveComparison(a.getName(),body.ids());}
  @GetMapping("/comparison") public Object comparison(Authentication a){return service.comparison(a.getName());}

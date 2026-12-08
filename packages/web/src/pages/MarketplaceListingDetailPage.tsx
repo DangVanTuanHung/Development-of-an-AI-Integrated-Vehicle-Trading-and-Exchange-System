@@ -62,6 +62,10 @@ const MarketplaceListingDetailPage = () => {
       .catch(() => undefined);
     return () => { active = false; };
   }, [id, isAuthenticated]);
+  useEffect(() => {
+    if (isAuthenticated && listing && listing.publicId === id && ["PUBLISHED", "RESERVED", "SOLD", "EXCHANGED"].includes(listing.status))
+      void marketplaceAPI.recordView(listing.publicId).catch(() => undefined);
+  }, [listing?.publicId, listing?.status, id, isAuthenticated, user?.id]);
   if (error)
     return (
       <div className="grid min-h-screen place-items-center pt-24 text-red-600">
