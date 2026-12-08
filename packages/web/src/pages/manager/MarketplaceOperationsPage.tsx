@@ -4,6 +4,7 @@ import { useAuth } from "@ebike/shared-code/hooks";
 import { apiClient } from "@ebike/shared-code/api";
 import { RefreshCw, ShieldCheck } from "lucide-react";
 import ListingModerationDetail from "./ListingModerationDetail";
+import StaffTradeDetails from "./StaffTradeDetails";
 import { formatMarketplacePrice } from "../../services/marketplace";
 import VehicleThumbnail from "../../components/VehicleThumbnail";
 
@@ -65,7 +66,7 @@ export default function MarketplaceOperationsPage({ view = "overview" }: { view?
         {view==="transactions"&&row.status==="DISPUTED"&&String(row.buyerId)!==String(user?.id)&&!own(row)&&<button className={button} onClick={()=>begin(row,"RESUME")}>Ghi kết quả & tiếp tục giao dịch</button>}
         {view==="transactions"&&!["COMPLETED","CANCELLED","REFUNDED","DISPUTED"].includes(row.status)&&String(row.buyerId)!==String(user?.id)&&!own(row)&&<button className={button} onClick={()=>begin(row,"DISPUTE")}>Mở tranh chấp</button>}
       </div>
-      {selected===row&&<div className="mt-4 border-t pt-4">{view==="listings"?<ListingModerationDetail publicId={row.publicId} categoryName={row.categoryName} sellerUsername={row.sellerUsername} images={row.images} />:<div className="space-y-3">{(JSON.parse(row.history||"[]")||[]).map((event:Row,index:number)=><p key={index} className="rounded-lg bg-slate-50 p-3 text-sm"><b>{labels[event.status]||event.status}</b> · {event.actor||"Hệ thống"} · {stamp(event.createdAt)}<br/>{event.note}</p>)}</div>}</div>}
+      {selected===row&&<div className="mt-4 border-t pt-4">{view==="listings"?<ListingModerationDetail publicId={row.publicId} categoryName={row.categoryName} sellerUsername={row.sellerUsername} images={row.images} />:<StaffTradeDetails key={row.publicId} id={row.publicId} />}</div>}
     </article>)}
     {visibleLimit < visible.length && <button className={button} onClick={() => setVisibleLimit(limit => limit + LISTING_BATCH)}>Xem thêm ({visibleLimit}/{visible.length})</button>}
     </div>}</>}
