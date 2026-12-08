@@ -484,8 +484,14 @@ public class ViewingStore {
             (rs,n)->new Slot(rs.getTimestamp(1).toInstant(),rs.getTimestamp(2).toInstant(),rs.getBoolean(3)),request,actor);
     }
     private List<Busy> busy(long buyer,long seller) {
-        return jdbc.query("select starts_at,ends_at from marketplace.viewing_appointments where status='CONFIRMED' and (buyer_id in (?,?) or seller_id in (?,?))",
-            (rs,n)->new Busy(rs.getTimestamp(1).toInstant(),rs.getTimestamp(2).toInstant()),buyer,seller,buyer,seller);
+        return jdbc.query("""
+            select starts_at, ends_at from marketplace.viewing_appointments
+            where status = 'CONFIRMED' and (buyer_id in (?,?) or seller_id in (?,?))
+            union all
+            select scheduled_at, scheduled_at + interval '1 hour' from marketplace.appointments
+            where status = 'CONFIRMED' and (buyer_id in (?,?) or seller_id in (?,?))
+            """, (rs,n)->new Busy(rs.getTimestamp(1).toInstant(),rs.getTimestamp(2).toInstant()),
+                buyer,seller,buyer,seller,buyer,seller,buyer,seller);
     }
     public void notice(long recipient,UUID request,String title,String message) {
         jdbc.update("insert into ebike_user.notifications(user_id,type,title,message,target_url,created_at) values (?,'APPOINTMENT',?,?,?,now() at time zone 'UTC')",
