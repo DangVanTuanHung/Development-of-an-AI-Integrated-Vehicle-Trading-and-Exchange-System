@@ -22,6 +22,36 @@ export const emptyMarketplaceFilters: MarketplaceFilters = {
   keyword: "", category: "", province: "", brandId: "", minPrice: "", maxPrice: "", sort: "newest",
 };
 
+const filterParams = { keyword: "q", category: "category", province: "province", brandId: "brand", minPrice: "minPrice", maxPrice: "maxPrice", sort: "sort" } as const;
+
+export function readMarketplaceFilters(search: string): MarketplaceFilters {
+  const params = new URLSearchParams(search);
+  const category = params.get("category");
+  const sort = params.get("sort");
+  const brandId = params.get("brand") || "";
+  const values: MarketplaceFilters = {
+    keyword: (params.get("q") || "").slice(0, 200),
+    category: vehicleCategories.find(item => item.key === category)?.key || "",
+    province: provinceKey((params.get("province") || "").slice(0, 120)),
+    brandId: /^\d+$/.test(brandId) ? brandId : "",
+    minPrice: params.get("minPrice") || "",
+    maxPrice: params.get("maxPrice") || "",
+    sort: marketplaceSortOptions.find(option => option.value === sort)?.value || "newest",
+  };
+  return invalidMarketplacePrice(values) ? { ...values, minPrice: "", maxPrice: "" } : values;
+}
+
+export function writeMarketplaceFilters(search: string, filters: MarketplaceFilters) {
+  const params = new URLSearchParams(search);
+  for (const field of Object.keys(filterParams) as (keyof MarketplaceFilters)[]) {
+    const key = filterParams[field];
+    const value = filters[field].trim();
+    if (value && value !== emptyMarketplaceFilters[field]) params.set(key, value);
+    else params.delete(key);
+  }
+  return params;
+}
+
 type FilterableListing = {
   categoryId: number;
   brandId?: number | null;
