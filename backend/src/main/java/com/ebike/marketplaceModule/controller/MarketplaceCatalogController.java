@@ -30,6 +30,17 @@ public class MarketplaceCatalogController {
   if(entry.name()==null || entry.name().isBlank() || entry.name().length()>120 || entry.slug()==null || !entry.slug().matches("[a-z0-9]+(?:-[a-z0-9]+)*") || entry.slug().length()>140 || entry.active()==null)
    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Tên tối đa 120 ký tự, mã gồm chữ thường, số và dấu gạch ngang");
   Long id=entry.id();
+  if(id!=null) {
+   var existing=jdbc.queryForList("select * from "+table+" where id=? for update",id);
+   if(existing.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Không tìm thấy danh mục.");
+   if("models".equals(kind)) {
+    var current=existing.get(0);
+    boolean moved=!Objects.equals(((Number)current.get("brand_id")).longValue(),entry.brandId())
+      ||!Objects.equals(((Number)current.get("category_id")).longValue(),entry.categoryId());
+    if(moved&&Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from marketplace.vehicle_listings where model_id=?)",Boolean.class,id)))
+     throw new ResponseStatusException(HttpStatus.CONFLICT,"Dòng xe đã có tin đăng, hãy tạo dòng xe mới khi đổi hãng hoặc loại.");
+   }
+  }
   if("models".equals(kind)) {
    if(entry.brandId()==null || entry.categoryId()==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Chọn hãng và danh mục");
    Integer valid=jdbc.queryForObject("select count(*) from marketplace.vehicle_brands b cross join marketplace.vehicle_categories c where b.id=? and c.id=? and b.active and c.active",Integer.class,entry.brandId(),entry.categoryId());
