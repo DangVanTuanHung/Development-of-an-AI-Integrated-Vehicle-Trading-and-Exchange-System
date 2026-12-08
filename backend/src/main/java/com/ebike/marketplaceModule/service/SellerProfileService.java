@@ -123,7 +123,7 @@ public class SellerProfileService {
             select t.public_id, l.title from marketplace.transactions t
             join marketplace.vehicle_listings l on l.id = t.listing_id
             where t.seller_id = ? and t.buyer_id = ? and t.status = 'COMPLETED'
-              and not exists (select 1 from marketplace.seller_reviews r where r.transaction_id = t.id)
+              and not exists (select 1 from marketplace.seller_reviews r where r.transaction_id = t.id and r.reviewer_id = t.buyer_id)
             order by t.completed_at desc
             """, (rs, row) -> new ReviewableTransaction(rs.getObject("public_id", UUID.class), "SALE", rs.getString("title")), sellerId, reviewerId));
         result.addAll(jdbc.query("""
