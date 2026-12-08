@@ -64,6 +64,7 @@ const { ComparisonTable, RecommendationCard, VehiclePhoto } = require('../src/Co
 const Notifications = require('../src/NotificationsScreen').default;
 const Support = require('../src/SupportScreen').default;
 const Deals = require('../src/DealsScreen').default;
+const TradeDetail = require('../src/TradeDetailScreen').default;
 const listing = { publicId: 'one', title: 'Xe A', sellerId: 2, sellerName: 'Seller', price: 30000000, categoryId: 7, province: 'HCM', description: 'Xe test', condition: 'USED' };
 const pause = () => new Promise(resolve => setImmediate(resolve));
 async function flush() { for (let i = 0; i < 6; i++) await pause(); }
@@ -633,6 +634,48 @@ async function nativeInput(tree, label, value) { await act(async () => { const f
     assert.equal(calls.some(call => call.url.endsWith('/open-offer/accept')), false);
     await act(async () => { lastAlert[2].find(button => button.text === 'Chấp nhận').onPress(); await flush(); });
     assert.deepEqual(calls.find(call => call.url.endsWith('/open-offer/accept')).body, { policyAccepted: true });
+    await dispose(seller);
+  });
+
+  await test('participant cancellation opens the refund flow only for the correct recipient', async () => {
+    const base = '/marketplace/transactions/test-trade';
+    const trade = { publicId: 'test-trade', transactionNumber: 'TX-42', listingTitle: 'Xe A',
+      buyerId: 1, sellerId: 2, payerId: 1, payeeId: 2, status: 'DEPOSIT_PAID',
+      cancellationRequestedBy: null, cancellationReason: null, disputes: [], refunds: [], history: [] };
+    handle = async url => {
+      if (url.endsWith('/cancellation/request')) {
+        trade.status = 'CANCELLATION_REQUESTED';
+        trade.cancellationRequestedBy = 1;
+        trade.cancellationReason = 'Không còn nhu cầu';
+        trade.history = [{ id: 22, type: 'CANCELLATION_REQUESTED', fromStatus: 'DEPOSIT_PAID',
+          toStatus: trade.status, actor: 'buyer', note: trade.cancellationReason, createdAt: '2026-12-01T11:00:00Z' }];
+      }
+      if (url.endsWith('/cancellation/approve')) {
+        trade.status = 'REFUND_PENDING';
+        trade.refunds = [{ publicId: 'refund-1', paymentReference: 'PAY42', amount: 100, status: 'APPROVED' }];
+      }
+      if (url.endsWith('/refunds/refund-1/sent')) {
+        trade.refunds[0].status = 'PROCESSING';
+      }
+      return structuredClone(trade);
+    };
+    const buyer = await render(TradeDetail, { id: 'test-trade', token: 'buyer', viewerId: 1 });
+    await action(buyer, 'Yêu cầu hủy');
+    await input(buyer, 'Lý do đề nghị hủy', ' Không còn nhu cầu ');
+    await action(buyer, 'Gửi yêu cầu hủy');
+    assert.deepEqual(calls.find(call => call.url === base + '/cancellation/request').body, { note: 'Không còn nhu cầu' });
+    assert.ok(buyer.root.findAllByType('Text').some(node => text(node) === 'Gửi yêu cầu hủy giao dịch'));
+    assert.equal(buyer.root.findAllByType(Action).some(node => node.props.title === 'Đồng ý hủy'), false);
+    await dispose(buyer);
+
+    const seller = await render(TradeDetail, { id: 'test-trade', token: 'seller', viewerId: 2 });
+    await action(seller, 'Đồng ý hủy');
+    assert.equal(calls.some(call => call.url === base + '/cancellation/approve'), false);
+    await act(async () => { lastAlert[2].find(button => button.text === 'Xác nhận').onPress(); await flush(); });
+    await input(seller, 'Mã chuyển hoàn', 'REF-42');
+    await action(seller, 'Báo đã gửi tiền hoàn');
+    assert.deepEqual(calls.find(call => call.url === base + '/refunds/refund-1/sent').body, { reference: 'REF-42' });
+    assert.equal(seller.root.findAllByType(Action).some(node => node.props.title === 'Xác nhận đã nhận tiền hoàn'), false);
     await dispose(seller);
   });
 
