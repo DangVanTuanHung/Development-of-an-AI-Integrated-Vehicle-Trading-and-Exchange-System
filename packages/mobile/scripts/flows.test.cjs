@@ -81,6 +81,25 @@ async function press(tree, label) { await act(async () => { const nodes = tree.r
 async function nativeInput(tree, label, value) { await act(async () => { const field = tree.root.findAllByType('TextInput').find(node => node.props.accessibilityLabel === label); assert.ok(field, `Input ${label} exists`); field.props.onChangeText(value); await flush(); }); }
 
 (async () => {
+  await test('catalog tab changes discard late responses and filters support Vietnamese names', async () => {
+    const { filterVehicleCatalog } = require('../../shared-code/src/utils/vehicleCatalog');
+    const catalog = [{ id: 1, name: 'Ô tô điện', slug: 'oto-dien', active: true, brand_id: 4, category_id: 9 },
+      { id: 2, name: 'Xe tải', slug: 'xe-tai', active: false, brand_id: 5, category_id: 9 }];
+    assert.deepEqual(filterVehicleCatalog(catalog, 'o to', 'active').map(row => row.id), [1]);
+    assert.deepEqual(filterVehicleCatalog(catalog, '', '', '5', '9').map(row => row.id), [2]);
+    let oldResolve;
+    let first = true;
+    handle = async url => {
+      if (url.endsWith('/categories') && first) { first = false; return new Promise(resolve => { oldResolve = resolve; }); }
+      return url.endsWith('/brands') ? [{ id: 4, name: 'Brand latest', slug: 'brand', active: true }] : [];
+    };
+    const tree = await render(AdminCatalog, { token: 'catalog-test' });
+    await act(async () => { tree.root.findAllByType(Choices).find(node => !node.props.label).props.onChange('brands'); await flush(); });
+    await act(async () => { oldResolve([{ id: 99, name: 'Stale category', slug: 'stale', active: true }]); await flush(); });
+    assert.equal(tree.root.findAllByType(Action).some(node => node.props.title === 'Sửa Stale category'), false);
+    assert.ok(tree.root.findAllByType(Action).some(node => node.props.title === 'Sửa Brand latest'));
+    await dispose(tree);
+  });
   await test('recent vehicles require confirmation and clear only the signed-in history', async () => {
     const Recent = require('../src/RecentViews').default;
     handle = async (url, token, options = {}) => options.method === 'DELETE' ? {} : [listing];
