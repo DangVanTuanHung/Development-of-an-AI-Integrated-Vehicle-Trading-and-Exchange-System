@@ -16,6 +16,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -75,7 +77,7 @@ public class NotificationServiceImpl implements NotificationService {
             notification.setReadAt(utcNow());
         }
         NotificationResponse response = toResponse(notificationRepository.save(notification));
-        notificationStreamService.sendUnreadCount(user.getId());
+        sendUnreadCountAfterCommit(user.getId());
         return response;
     }
 
@@ -89,7 +91,7 @@ public class NotificationServiceImpl implements NotificationService {
         List<NotificationResponse> responses = notificationRepository.saveAll(notifications).stream()
             .map(this::toResponse)
             .toList();
-        notificationStreamService.sendUnreadCount(user.getId());
+        sendUnreadCountAfterCommit(user.getId());
         return responses;
     }
 
@@ -105,6 +107,19 @@ public class NotificationServiceImpl implements NotificationService {
         return userRepository.findByUsername(authentication.getName())
             .or(() -> userRepository.findByEmail(authentication.getName()))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user not found"));
+    }
+
+    private void sendUnreadCountAfterCommit(Long userId) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            notificationStreamService.sendUnreadCount(userId);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                notificationStreamService.sendUnreadCount(userId);
+            }
+        });
     }
 
     private static LocalDateTime utcNow() {
