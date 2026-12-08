@@ -7,6 +7,7 @@ import { formatMarketplacePrice, marketplaceAPI, resolveMarketplaceMediaUrl, typ
 import { vehicleCategories, type VehicleCategoryKey } from "../services/vehicleCategories";
 import { emptyMarketplaceFilters, filterMarketplaceListings, invalidMarketplacePrice, marketplaceProvinceOptions, readMarketplaceFilters, writeMarketplaceFilters, type MarketplaceFilters } from "../../../shared-code/src/utils/marketplaceListingFilters";
 import MarketplaceAdvancedFilters from "../components/MarketplaceAdvancedFilters";
+import MarketplaceRecentViews from "../components/MarketplaceRecentViews";
 import MarketplaceSavedSearches from "../components/MarketplaceSavedSearches";
 import { ListingCompareButton } from "../components/ListingComparisonSelection";
 import "../styles/marketplace-browse.css";
@@ -225,6 +226,7 @@ const MarketplaceBrowsePage = () => {
           </div>
         </div>
 
+        {isAuthenticated && <MarketplaceRecentViews key={"recent-" + accountId} />}
         {isAuthenticated && <MarketplaceSavedSearches key={accountId} filters={applied} categories={categories} provinces={provinces} />}
         {favoriteError && <p role="alert" className="mb-5 text-sm text-red-700">{favoriteError}</p>}
         {loadError ? <div role="alert" className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-900">{loadError} <button type="button" onClick={() => setLoadAttempt((attempt) => attempt + 1)} className="font-bold underline">Thử lại</button></div> : null}
