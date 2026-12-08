@@ -164,23 +164,38 @@ public class MarketplaceListingService {
 
     @Transactional
     public Map<String, Object> toggleFavorite(String username, UUID publicId) {
-        jdbcTemplate.queryForList("select id from marketplace.vehicle_listings where public_id=? for update",publicId);
-        VehicleListing listing = listingRepository.findByPublicId(publicId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found"));
+        return changeFavorite(username, publicId, null);
+    }
+
+    @Transactional
+    public Map<String, Object> setFavorite(String username, UUID publicId, boolean saved) {
+        return changeFavorite(username, publicId, saved);
+    }
+
+    private Map<String, Object> changeFavorite(String username, UUID publicId, Boolean requested) {
         User user = userRepository.findByUsername(username)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
-        Integer count = jdbcTemplate.queryForObject("select count(*) from marketplace.listing_favorites where user_id=? and listing_id=?", Integer.class, user.getId(), listing.getId());
-        boolean saved;
-        if (count != null && count > 0) {
-            jdbcTemplate.update("delete from marketplace.listing_favorites where user_id=? and listing_id=?", user.getId(), listing.getId());
-            jdbcTemplate.update("update marketplace.vehicle_listings set favorite_count=greatest(favorite_count-1, 0) where id=?", listing.getId());
-            saved = false;
-        } else {
-            jdbcTemplate.update("insert into marketplace.listing_favorites(user_id, listing_id) values (?, ?)", user.getId(), listing.getId());
-            jdbcTemplate.update("update marketplace.vehicle_listings set favorite_count=favorite_count+1 where id=?", listing.getId());
-            saved = true;
+        Map<String, Object> listing = jdbcTemplate.queryForList(
+            "select id, status from marketplace.vehicle_listings where public_id=? for update", publicId)
+            .stream().findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found"));
+        long listingId = ((Number) listing.get("id")).longValue();
+        boolean saved = Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+            "select exists(select 1 from marketplace.listing_favorites where user_id=? and listing_id=?)",
+            Boolean.class, user.getId(), listingId));
+        boolean desired = requested == null ? !saved : requested;
+        if (desired == saved) return Map.of("saved", saved);
+        if (desired && !java.util.Set.of("PUBLISHED", "RESERVED", "SOLD", "EXCHANGED").contains(listing.get("status"))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tin công khai");
         }
-        return Map.of("saved", saved);
+        if (desired) {
+            jdbcTemplate.update("insert into marketplace.listing_favorites(user_id, listing_id) values (?, ?)", user.getId(), listingId);
+        } else {
+            jdbcTemplate.update("delete from marketplace.listing_favorites where user_id=? and listing_id=?", user.getId(), listingId);
+        }
+        jdbcTemplate.update("update marketplace.vehicle_listings set favorite_count=greatest(favorite_count + ?, 0) where id=?",
+            desired ? 1 : -1, listingId);
+        return Map.of("saved", desired);
     }
 
     @Transactional(readOnly = true)
