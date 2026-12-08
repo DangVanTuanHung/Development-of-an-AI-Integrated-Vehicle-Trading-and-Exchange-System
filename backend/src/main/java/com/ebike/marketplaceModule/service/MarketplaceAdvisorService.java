@@ -524,17 +524,21 @@ public class MarketplaceAdvisorService {
                 throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Only images and MP4/WebM files up to 20 MB are supported");
         }
         String schema = """
-          Phân tích toàn bộ ảnh/video phương tiện, gồm thân xe, logo, tem xe, bảng đồng hồ và giấy tờ nếu có.
-          Hãy nhận diện hãng, dòng, biến thể/phiên bản và đời xe trước. Khi nhận diện chính xác hãng + dòng + phiên bản với độ tin cậy cao, được phép điền thông số kỹ thuật tiêu chuẩn đã biết của đúng phiên bản đó (nhiên liệu, hộp số, dung tích động cơ, tầm hoạt động, số chỗ và xuất xứ). Tuyệt đối không suy đoán giá, địa chỉ, số km, năm đăng ký hay giấy tờ.
+          Phân tích từng ảnh/video phương tiện, đối chiếu các góc chụp với nhau. Ưu tiên ảnh toàn xe, logo, tem phiên bản, bảng đồng hồ và giấy tờ đã che dữ liệu cá nhân nếu có.
+          Điền nhiều trường có căn cứ nhất có thể: loại xe, hãng, dòng, phiên bản, năm sản xuất, năm đăng ký, số km trên đồng hồ, màu ngoại thất, nhiên liệu, hộp số, dung tích động cơ, tầm hoạt động, số chỗ, xuất xứ và tình trạng ngoại quan.
+          categorySlug phải là một trong các danh mục đang dùng: oto, oto-dien, xe-may, xe-may-dien, xe-dap, xe-dap-dien, xe-thuong-mai, phuong-tien-khac, phu-tung-xe. Phân biệt ô tô điện, xe máy điện và xe đạp điện theo hình dáng; không trả slug cũ xe-dien.
+          Hãy đọc hãng/dòng/phiên bản từ logo, tem hoặc chữ trên xe. Nếu nhận diện chính xác cả hãng, dòng và phiên bản với độ tin cậy cao, được phép điền thông số kỹ thuật tiêu chuẩn đã biết của đúng phiên bản đó; cần nêu trong imageFeedback rằng người bán phải xác nhận thông số. Nếu chỉ thấy hình dáng hoặc thiếu phiên bản, chỉ điền thông số đọc được trực tiếp từ ảnh.
+          Chỉ điền manufactureYear hoặc registrationYear khi đọc rõ năm trên tem/giấy tờ; chỉ điền mileageKm khi đọc rõ đồng hồ. Không suy ra năm từ ngoại hình, số km từ độ mòn, hay nơi bán từ biển số. Giá bán, tỉnh/thành phố, lịch sử sở hữu và tình trạng pháp lý phải do người bán tự nhập hoặc xác nhận.
           Nếu không chắc một trường, trả null (số/enum) hoặc chuỗi rỗng và đưa tên trường đó vào requiredFields.
           Trả đúng một JSON thuần, không markdown, theo cấu trúc:
-          {"title":"","description":"","categorySlug":"oto|xe-may|xe-dien|xe-thuong-mai|phuong-tien-khac|null","brand":"","model":"","variant":"","manufactureYear":null,"registrationYear":null,"mileageKm":null,"exteriorColor":"","fuelType":"GASOLINE|DIESEL|ELECTRIC|HYBRID|OTHER|null","transmission":"AUTOMATIC|MANUAL|CVT|SINGLE_SPEED|OTHER|null","engineCapacityCc":null,"rangeKm":null,"seats":null,"origin":"","condition":"NEW|LIKE_NEW|USED|RESTORED|DAMAGED|null","confidence":0,"detectedFeatures":[],"imageFeedback":[],"requiredFields":[]}
+          {"title":"","description":"","categorySlug":"oto|oto-dien|xe-may|xe-may-dien|xe-dap|xe-dap-dien|xe-thuong-mai|phuong-tien-khac|phu-tung-xe|null","brand":"","model":"","variant":"","manufactureYear":null,"registrationYear":null,"mileageKm":null,"exteriorColor":"","fuelType":"GASOLINE|DIESEL|ELECTRIC|HYBRID|OTHER|null","transmission":"AUTOMATIC|MANUAL|CVT|SINGLE_SPEED|OTHER|null","engineCapacityCc":null,"rangeKm":null,"seats":null,"origin":"","condition":"NEW|LIKE_NEW|USED|RESTORED|DAMAGED|null","confidence":0,"detectedFeatures":[],"imageFeedback":[],"requiredFields":[]}
           Quy tắc:
           - title ngắn gọn từ hãng, dòng xe, phiên bản/màu và năm chỉ khi nhận diện chắc chắn.
           - description bằng tiếng Việt, mô tả trung thực kiểu dáng, màu, trang bị và tình trạng ngoại quan quan sát được; không khẳng định máy móc, pháp lý hay lịch sử sử dụng từ ảnh.
           - mileageKm chỉ lấy khi đọc rõ đồng hồ; registrationYear/origin/ownersCount chỉ lấy khi đọc rõ giấy tờ phù hợp.
           - Ưu tiên đọc logo, tên/tem phiên bản, huy hiệu động cơ, kiểu thân xe, cụm đèn, mâm và bảng đồng hồ để phân biệt đúng phiên bản.
           - engineCapacityCc, rangeKm, seats, fuelType, transmission và origin được điền theo thông số hãng khi đã nhận diện chính xác phiên bản; thêm "Thông số tiêu chuẩn theo mẫu xe, người bán cần xác nhận" vào imageFeedback.
+          - condition chỉ mô tả ngoại quan quan sát được: USED nếu đã qua sử dụng, DAMAGED nếu thấy hư hại rõ; không tự khẳng định NEW, LIKE_NEW hoặc RESTORED từ ảnh.
           - Không trả trường ownersCount/Số đời chủ.
           - Giữ JSON ngắn gọn: description tối đa 500 ký tự; detectedFeatures và imageFeedback mỗi mảng tối đa 6 mục, mỗi mục tối đa 100 ký tự; requiredFields tối đa 12 mục. Phải đóng đầy đủ dấu ngoặc JSON trước khi kết thúc.
           - imageFeedback nêu ảnh còn thiếu hoặc cách chụp tốt hơn. requiredFields luôn gồm Giá bán và Tỉnh/Thành phố cùng mọi trường quan trọng chưa xác định.
