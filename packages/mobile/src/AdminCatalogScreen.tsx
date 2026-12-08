@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { request } from "./api";
 import { Action, Choices, ErrorNotice, Input, colors, errorMessage, ui } from "./ui";
@@ -20,17 +20,23 @@ export default function AdminCatalogScreen({ token }: { token: string }) {
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const version = useRef(0);
+  const mounted = useRef(false);
   const load = useCallback(async (manual = false) => {
+    const captured = ++version.current;
     if (manual) setRefreshing(true);
     try {
       const [items, brandRows, categoryRows] = await Promise.all([
         request<Entry[]>(`/admin/vehicle-catalog/${kind}`, token), request<Entry[]>("/admin/vehicle-catalog/brands", token), request<Entry[]>("/admin/vehicle-catalog/categories", token),
       ]);
-      setRows(items); setBrands(brandRows); setCategories(categoryRows); setError("");
-    } catch (cause) { setError(errorMessage(cause)); }
-    finally { setLoading(false); setRefreshing(false); }
+      if (mounted.current && captured === version.current) { setRows(items); setBrands(brandRows); setCategories(categoryRows); setError(""); }
+    } catch (cause) { if (mounted.current && captured === version.current) setError(errorMessage(cause)); }
+    finally { if (mounted.current && captured === version.current) { setLoading(false); setRefreshing(false); } }
   }, [kind, token]);
-  useEffect(() => { setLoading(true); setForm(null); void load(); }, [load]);
+  useEffect(() => {
+    mounted.current = true; setLoading(true); setForm(null); setRows([]); void load();
+    return () => { mounted.current = false; version.current++; };
+  }, [load]);
   const save = async () => {
     if (!form || busy) return;
     if (!form.name.trim() || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(form.slug) || kind === "models" && (!form.brandId || !form.categoryId)) {
@@ -41,7 +47,7 @@ export default function AdminCatalogScreen({ token }: { token: string }) {
       await request(`/admin/vehicle-catalog/${kind}`, token, { body: { id: form.id ?? null, name: form.name.trim(), slug: form.slug, active: form.active,
         brandId: kind === "models" ? Number(form.brandId) : null, categoryId: kind === "models" ? Number(form.categoryId) : null } });
       setForm(null); await load();
-    } catch (cause) { setError(errorMessage(cause)); } finally { setBusy(false); }
+    } catch (cause) { if (mounted.current && captured === version.current) setError(errorMessage(cause)); } finally { setBusy(false); }
   };
   return <ScrollView contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />} keyboardShouldPersistTaps="handled">
     <Text style={ui.title}>Danh mục phương tiện</Text><Text style={ui.muted}>Quản lý loại xe, hãng và dòng xe dùng chung với web.</Text>
