@@ -81,6 +81,25 @@ async function press(tree, label) { await act(async () => { const nodes = tree.r
 async function nativeInput(tree, label, value) { await act(async () => { const field = tree.root.findAllByType('TextInput').find(node => node.props.accessibilityLabel === label); assert.ok(field, `Input ${label} exists`); field.props.onChangeText(value); await flush(); }); }
 
 (async () => {
+  await test('comparison selection persists and restores without overwriting newer choices', async () => {
+    const Saved = require('../src/SavedComparison').default;
+    let restored;
+    handle = async (url, token, options = {}) => options.body ? {} : url.endsWith('/comparison') ? ['one'] : listing;
+    const props = { token: 'comparison-test', selected: [listing], onSelect(items) { restored = items; } };
+    const tree = await render(Saved, props);
+    await action(tree, 'Lưu danh sách vào tài khoản');
+    assert.deepEqual(calls.find(call => call.body).body, { ids: ['one'] });
+    await action(tree, 'Mở danh sách đã lưu');
+    assert.deepEqual(restored.map(item => item.publicId), ['one']);
+    let resolve;
+    restored = undefined;
+    handle = async url => url.endsWith('/comparison') ? new Promise(done => { resolve = done; }) : listing;
+    await action(tree, 'Mở danh sách đã lưu');
+    await act(async () => { tree.update(React.createElement(Saved, { ...props, selected: [{ ...listing, publicId: 'two' }] })); await flush(); });
+    await act(async () => { resolve(['one']); await flush(); });
+    assert.equal(restored, undefined);
+    await dispose(tree);
+  });
   await test('catalog tab changes discard late responses and filters support Vietnamese names', async () => {
     const { filterVehicleCatalog } = require('../../shared-code/src/utils/vehicleCatalog');
     const catalog = [{ id: 1, name: 'Ô tô điện', slug: 'oto-dien', active: true, brand_id: 4, category_id: 9 },
