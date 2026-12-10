@@ -50,12 +50,13 @@ export function applyListingVision<T extends VisionListingForm>(form: T, vision:
   const brandId = Number(next.brandId);
   const modelName = normalized(vision.model);
   if (modelName && brandId && categoryId) {
-    const brandPrefix = normalized(brand?.name);
-    const model = catalog.models.find(item => {
-      if (item.brandId !== brandId || item.categoryId !== categoryId) return false;
-      const name = normalized(item.name);
-      return [name, normalized(item.slug), brandPrefix && name.startsWith(brandPrefix + " ") ? name.slice(brandPrefix.length + 1) : ""].includes(modelName);
-    });
+    const brandPrefix = normalized(catalog.brands.find(item => item.id === brandId)?.name);
+    const withoutBrand = (value: string) => brandPrefix && value.startsWith(brandPrefix + " ") ? value.slice(brandPrefix.length + 1) : value;
+    const suggestedName = withoutBrand(modelName);
+    const variant = normalized(vision.variant);
+    const matches = (name: string) => catalog.models.find(item => item.brandId === brandId && item.categoryId === categoryId
+      && [withoutBrand(normalized(item.name)), withoutBrand(normalized(item.slug))].includes(name));
+    const model = matches(suggestedName) || (variant ? matches(suggestedName + " " + variant) : undefined);
     if (model) fill("modelId", String(model.id));
   }
 

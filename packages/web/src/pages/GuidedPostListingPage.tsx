@@ -1,130 +1,378 @@
-import { ArrowLeft, ArrowRight, BrainCircuit, Check, CheckCircle2, CircleAlert, FileVideo, ImagePlus, Loader2, Sparkles } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { marketplaceAPI, type MarketplaceBrand, type MarketplaceCategory, type MarketplaceModel, resolveMarketplaceMediaUrl, type MarketplaceListing, type MarketplaceVisionResult } from "../services/marketplace";
+import { ArrowLeft, ArrowRight, Camera, Check, CheckCircle2, CircleAlert, ClipboardList, FileVideo, ImagePlus, Loader2, MapPin, Tag } from "lucide-react";
+import { cloneElement, type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { applyListingVision } from "@ebike/shared-code/listing-vision";
+import { formatMarketplacePrice, marketplaceAPI, resolveMarketplaceMediaUrl, type MarketplaceListing, type MarketplaceVisionResult } from "../services/marketplace";
+import { prepareListingUpload } from "../services/listingUpload";
+import "../styles/guided-post.css";
 
-// Gemini may return a fraction (0..1) or a percentage (0..100).
-const confidencePercent = (value: number) => {
-  const score = Number(value);
-  if (!Number.isFinite(score)) return 0;
-  return Math.round(Math.min(100, Math.max(0, score <= 1 ? score * 100 : score)));
+const initialForm = {
+  categoryId: "", brandId: "", modelId: "", title: "", description: "", listingType: "SALE", condition: "USED",
+  price: "", province: "", district: "", manufactureYear: "", registrationYear: "", mileageKm: "", exteriorColor: "",
+  fuelType: "", transmission: "", engineCapacityCc: "", rangeKm: "", seats: "", ownersCount: "", origin: "",
+  negotiable: true, exchangeAllowed: false,
 };
+type Form = typeof initialForm;
+type Catalog = Awaited<ReturnType<typeof loadCatalog>>;
+type Draft = { id: string; fingerprint: string; uploaded: Set<File> };
 
-type FormState = { categoryId: string; brandId: string; modelId: string; title: string; description: string; listingType: string; condition: string; price: string; province: string; district: string; manufactureYear: string; registrationYear: string; mileageKm: string; exteriorColor: string; fuelType: string; transmission: string; engineCapacityCc: string; rangeKm: string; seats: string; ownersCount: string; origin: string; negotiable: boolean; exchangeAllowed: boolean };
-const initialForm: FormState = { categoryId: "", brandId: "", modelId: "", title: "", description: "", listingType: "SALE", condition: "USED", price: "", province: "", district: "", manufactureYear: "", registrationYear: "", mileageKm: "", exteriorColor: "", fuelType: "", transmission: "", engineCapacityCc: "", rangeKm: "", seats: "", ownersCount: "", origin: "", negotiable: true, exchangeAllowed: false };
-const requiredFields: Array<[keyof FormState, string]> = [["categoryId", "Loại phương tiện"], ["title", "Tiêu đề"], ["price", "Giá bán"], ["province", "Tỉnh/Thành phố"], ["description", "Mô tả"]];
+const numberKeys = ["brandId", "modelId", "manufactureYear", "registrationYear", "mileageKm", "engineCapacityCc", "rangeKm", "seats", "ownersCount"] as const;
+const steps = ["Hình ảnh", "Thông tin xe", "Gửi kiểm duyệt"];
+const conditions = [["NEW", "Mới"], ["LIKE_NEW", "Như mới"], ["USED", "Đã sử dụng"], ["RESTORED", "Đã phục hồi"], ["DAMAGED", "Cần sửa chữa"]];
+const listingTypes = [["SALE", "Bán"], ["EXCHANGE", "Trao đổi"], ["SALE_OR_EXCHANGE", "Bán hoặc trao đổi"]];
+const fuels = [["GASOLINE", "Xăng"], ["DIESEL", "Dầu"], ["ELECTRIC", "Điện"], ["HYBRID", "Hybrid"], ["OTHER", "Khác"]];
+const transmissions = [["AUTOMATIC", "Tự động"], ["MANUAL", "Số sàn"], ["CVT", "CVT"], ["SINGLE_SPEED", "Một cấp"], ["OTHER", "Khác"]];
 
-const GuidedPostListingPage = ({ management = false }: { management?: boolean }) => {
-  const navigate = useNavigate();
+async function loadCatalog() {
+  const [categories, brands, models] = await Promise.all([marketplaceAPI.categories(), marketplaceAPI.brands(), marketplaceAPI.models()]);
+  return { categories, brands, models };
+}
+
+function listingForm(item: MarketplaceListing): Form {
+  const result = { ...initialForm };
+  for (const key of Object.keys(result) as (keyof Form)[]) {
+    const value = item[key as keyof MarketplaceListing];
+    Object.assign(result, { [key]: typeof result[key] === "boolean" ? Boolean(value) : value == null ? "" : String(value) });
+  }
+  return result;
+}
+
+function Field({ label, wide, suffix, children }: { label: string; wide?: boolean; suffix?: string; children: ReactElement<{ id?: string }> }) {
+  const id = useId();
+  const control = cloneElement(children, { id });
+  return <div className={wide ? "sell-field sell-field--wide" : "sell-field"}>
+    <label htmlFor={id}>{label}</label>
+    {suffix ? <span className="sell-money">{control}<small>{suffix}</small></span> : control}
+  </div>;
+}
+
+function Options({ items }: { items: string[][] }) {
+  return <>{items.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</>;
+}
+
+function Group({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
+  return <section className="sell-group">
+    <h3><span>{icon}</span>{title}</h3>
+    <div className="sell-grid">{children}</div>
+  </section>;
+}
+
+function errorText(cause: unknown, fallback: string) {
+  return cause instanceof Error && cause.message ? cause.message : fallback;
+}
+
+export default function GuidedPostListingPage({ management = false }: { management?: boolean }) {
   const { id: editId } = useParams();
-  const [existing, setExisting] = useState<MarketplaceListing | null>(null);
-  const [savedId, setSavedId] = useState<string | null>(null);
-  useEffect(() => {
-    if (!editId) return;
-    marketplaceAPI.ownListings().then(items => {
-      const item=items.find(x=>x.publicId===editId);
-      if(!item) throw new Error("Bạn không có quyền sửa tin này.");
-      setExisting(item);
-      const values={...initialForm};
-      for(const key of Object.keys(values) as Array<keyof FormState>) {
-        const value=item[key as keyof MarketplaceListing];
-        (values as any)[key]=typeof initialForm[key]==="boolean" ? Boolean(value) : value==null ? "" : String(value);
-      }
-      setForm(values); setStep(2);
-    }).catch(cause=>setError(cause.message));
-  }, [editId]);
+  const listingPath = management ? "/manager/products" : "/my-listings";
   const [step, setStep] = useState(1);
-  const [categories, setCategories] = useState<MarketplaceCategory[]>([]);
-  const [brands, setBrands] = useState<MarketplaceBrand[]>([]);
-  const [models, setModels] = useState<MarketplaceModel[]>([]);
-  const [form, setForm] = useState(initialForm);
+  const [form, setForm] = useState<Form>(initialForm);
+  const [catalog, setCatalog] = useState<Catalog>({ categories: [], brands: [], models: [] });
+  const [catalogState, setCatalogState] = useState<"loading" | "ready" | "error">("loading");
+  const [catalogRetry, setCatalogRetry] = useState(0);
+  const [existing, setExisting] = useState<MarketplaceListing | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
   const [vision, setVision] = useState<MarketplaceVisionResult | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [progress, setProgress] = useState("");
+  const [removing, setRemoving] = useState(false);
+  const [sent, setSent] = useState<MarketplaceListing | null>(null);
   const [error, setError] = useState("");
+  const draft = useRef<Draft | null>(null);
+  const uploadFiles = useRef(new Map<File, Promise<File>>());
+  const selectedFiles = useRef<File[]>([]);
+  const locked = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+
   useEffect(() => {
-    void Promise.all([marketplaceAPI.categories(), marketplaceAPI.brands(), marketplaceAPI.models()])
-      .then(([availableCategories, availableBrands, availableModels]) => {
-        setCategories(availableCategories);
-        setBrands(availableBrands);
-        setModels(availableModels);
-      })
-      .catch(() => setError("Không thể tải danh mục phương tiện. Hãy tải lại trang."));
-  }, []);
+    let active = true;
+    setCatalogState("loading");
+    void loadCatalog().then(result => {
+      if (active) { setCatalog(result); setCatalogState("ready"); }
+    }).catch(() => { if (active) setCatalogState("error"); });
+    return () => { active = false; };
+  }, [catalogRetry]);
 
-  const missingRequired = useMemo(() => requiredFields.filter(([key]) => !String(form[key] ?? "").trim()).map(([, label]) => label), [form]);
-  const update = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((current) => ({ ...current, [key]: value }));
+  useEffect(() => {
+    if (!editId) return;
+    let active = true;
+    void marketplaceAPI.ownListings().then(items => {
+      if (!active) return;
+      const item = items.find(value => value.publicId === editId);
+      if (!item) throw new Error("Bạn không có quyền sửa tin này.");
+      setExisting(item);
+      setForm(listingForm(item));
+      setStep(2);
+    }).catch(cause => { if (active) setError(errorText(cause, "Không thể tải tin để chỉnh sửa.")); });
+    return () => { active = false; };
+  }, [editId]);
 
-  const selectFiles = async (selected: File[]) => {
+  useEffect(() => () => previews.forEach(url => URL.revokeObjectURL(url)), [previews]);
+
+  const missing = [
+    !form.categoryId && "Loại phương tiện",
+    !form.title.trim() && "Tiêu đề",
+    (!Number.isFinite(Number(form.price)) || Number(form.price) <= 0) && "Giá bán lớn hơn 0",
+    !form.province.trim() && "Tỉnh/Thành phố",
+    !form.description.trim() && "Mô tả",
+  ].filter(Boolean);
+  const matchingModels = catalog.models.filter(model => String(model.categoryId) === form.categoryId && String(model.brandId) === form.brandId);
+  const modelSet = Boolean(form.categoryId && form.brandId);
+  const modelPlaceholder = !modelSet ? "Chọn loại và hãng trước" : catalogState === "loading" ? "Đang tải dòng xe…" : matchingModels.length ? "Chọn dòng xe" : "Chưa có dòng phù hợp";
+  const canKeepOldModel = Boolean(form.modelId && form.modelId === String(existing?.modelId) && !matchingModels.some(model => String(model.id) === form.modelId));
+  const busy = Boolean(progress) || removing;
+  const update = <K extends keyof Form>(key: K, value: Form[K]) => setForm(current => ({ ...current, [key]: value }));
+
+  function goTo(next: number) {
+    setStep(next);
     setError("");
-    const accepted = selected.filter((file) => file.type.startsWith("image/") || ["video/mp4", "video/webm"].includes(file.type)).slice(0, 12);
-    const total = accepted.reduce((sum, file) => sum + file.size, 0);
-    if (!accepted.length) { setError("Vui lòng chọn ảnh JPEG/PNG/WebP hoặc video MP4/WebM."); return; }
-    if (accepted.some((file) => file.size > 10 * 1024 * 1024)) { setError("Mỗi tệp tối đa 10 MB. Hãy chọn tệp nhỏ hơn."); return; }
-    if (total > 20 * 1024 * 1024) { setError("Tổng dung lượng tối đa là 20 MB. Hãy giảm số lượng hoặc dung lượng tệp."); return; }
-    previews.forEach(URL.revokeObjectURL);
-    setFiles(accepted); setPreviews(accepted.map(URL.createObjectURL)); setVision(null); setAnalyzing(true);
+    setConfirmed(false);
+    requestAnimationFrame(() => {
+      heading.current?.focus({ preventScroll: true });
+      heading.current?.scrollIntoView({ block: "start" });
+    });
+  }
+
+  async function selectFiles(selected: File[]) {
+    if (!selected.length) return;
+    setError("");
+    const accepted = selected.filter(file => ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"].includes(file.type)).slice(0, 12);
+    if (!accepted.length) { setError("Chọn ảnh JPEG/PNG/WebP hoặc video MP4/WebM."); return; }
+    if (accepted.some(file => file.size > 10 * 1024 * 1024)) { setError("Mỗi tệp tối đa 10 MB."); return; }
+    if (accepted.reduce((sum, file) => sum + file.size, 0) > 20 * 1024 * 1024) { setError("Tổng dung lượng tối đa là 20 MB."); return; }
+
+    selectedFiles.current = accepted;
+    setFiles(accepted);
+    setPreviews(accepted.map(file => URL.createObjectURL(file)));
+    let preparing = Promise.resolve();
+    uploadFiles.current = new Map(accepted.map(file => {
+      const prepared = preparing.then(() => selectedFiles.current === accepted ? prepareListingUpload(file) : file);
+      preparing = prepared.then(() => undefined);
+      return [file, prepared];
+    }));
+    setVision(null);
+    setAnalyzing(true);
     try {
-      const [result, availableCategories, availableBrands, availableModels] = await Promise.all([
-        marketplaceAPI.analyzeMedia(accepted),
-        categories.length ? Promise.resolve(categories) : marketplaceAPI.categories(),
-        brands.length ? Promise.resolve(brands) : marketplaceAPI.brands(),
-        models.length ? Promise.resolve(models) : marketplaceAPI.models(),
-      ]);
+      const result = await marketplaceAPI.analyzeMedia(accepted);
+      if (selectedFiles.current !== accepted) return;
       setVision(result);
-      setCategories(availableCategories); setBrands(availableBrands); setModels(availableModels);
-      setForm((current) => applyListingVision(current, result, { categories: availableCategories, brands: availableBrands, models: availableModels }));
-    } catch { setVision({ visionAvailable: false, confidence: 0, detectedFeatures: [], imageFeedback: [], requiredFields: ["Loại xe", "Hãng và dòng xe", "Năm sản xuất", "Số km đã đi", "Giá bán", "Tỉnh/Thành phố"] }); }
-    finally { setAnalyzing(false); }
-  };
+      const data = catalogState === "ready" ? catalog : await loadCatalog().catch(() => catalog);
+      if (selectedFiles.current === accepted && !locked.current) {
+        setForm(current => applyListingVision(current, result, data));
+      }
+    } catch {
+      if (selectedFiles.current === accepted) {
+        setVision({ visionAvailable: false, confidence: 0, detectedFeatures: [], imageFeedback: [], requiredFields: [] });
+      }
+    } finally {
+      if (selectedFiles.current === accepted) setAnalyzing(false);
+    }
+  }
 
-  const submit = async () => {
-    if (step !== 3 || !confirmed || submitting) return;
-    if (missingRequired.length) { setError(`Vui lòng bổ sung: ${missingRequired.join(", ")}.`); setStep(2); return; }
-    if (!files.length && !existing?.images.length) { setError("Tin đăng cần ít nhất một ảnh hoặc video."); setStep(1); return; }
-    setSubmitting(true); setError("");
+  async function submit() {
+    if (step !== 3 || !confirmed || locked.current || busy || (editId && !existing)) return;
+    if (missing.length) { goTo(2); return; }
+    if (!files.length && !existing?.images.length && !draft.current?.uploaded.size) {
+      goTo(1);
+      setError("Tin đăng cần ít nhất một ảnh hoặc video.");
+      return;
+    }
+    locked.current = true;
+    setError("");
     try {
-      const numberOrNull = (value: string) => value ? Number(value) : null;
-      const payload = { ...form, categoryId: Number(form.categoryId), brandId: form.brandId ? Number(form.brandId) : null, modelId: form.modelId ? Number(form.modelId) : null, price: Number(form.price), addressText: null, manufactureYear: numberOrNull(form.manufactureYear), registrationYear: numberOrNull(form.registrationYear), mileageKm: numberOrNull(form.mileageKm), engineCapacityCc: numberOrNull(form.engineCapacityCc), rangeKm: numberOrNull(form.rangeKm), seats: numberOrNull(form.seats), ownersCount: numberOrNull(form.ownersCount) };
-      const created = editId ? await marketplaceAPI.editListing(editId, payload) : savedId ? await marketplaceAPI.editListing(savedId, payload) : await marketplaceAPI.createListing(payload);
-      setSavedId(created.publicId);
-      for (const file of files) await marketplaceAPI.uploadListingImage(created.publicId, file);
-      await marketplaceAPI.publishListing(created.publicId);
-      navigate(management ? "/manager/products" : "/my-listings");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Không thể đăng tin. Vui lòng thử lại."); }
-    finally { setSubmitting(false); }
-  };
+      setProgress("Đang lưu thông tin xe…");
+      const payload = { ...form, ...Object.fromEntries(numberKeys.map(key => [key, form[key] ? Number(form[key]) : null])),
+        categoryId: Number(form.categoryId), price: Number(form.price), addressText: null };
+      const fingerprint = JSON.stringify(payload);
+      const previous = draft.current;
+      const id = previous?.id ?? editId;
+      if (previous?.fingerprint !== fingerprint) {
+        const saved = id ? await marketplaceAPI.editListing(id, payload) : await marketplaceAPI.createListing(payload);
+        draft.current = { id: saved.publicId, fingerprint, uploaded: previous?.uploaded ?? new Set() };
+      }
 
-  return <main className={management ? "bg-[#fff9f6] px-4 py-6" : "min-h-screen bg-[#fff9f6] px-4 pb-24 pt-28 sm:px-7"}><div className="mx-auto max-w-6xl">
-    <div className="mb-7 flex items-center justify-between"><Link to={management ? "/manager/products" : "/products"} className="flex items-center gap-2 text-sm font-bold text-violet-700"><ArrowLeft size={17} />Quay lại</Link><span className="text-sm text-slate-500">Tin sẽ được kiểm duyệt trước khi hiển thị</span></div>
-    <header className="rounded-[32px] bg-gradient-to-r from-[#180a3d] via-violet-800 to-fuchsia-700 p-7 text-white shadow-xl sm:p-10"><div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between"><div><p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.18em] text-cyan-200"><Sparkles size={15} />Đăng tin cùng AI</p><h1 className="mt-3 text-4xl font-extrabold tracking-[-.04em]">Đăng xe dễ dàng trong 3 bước</h1><p className="mt-3 max-w-2xl text-white/65">Tải ảnh trước, xác nhận thông tin AI nhận diện, rồi bổ sung những gì chỉ bạn mới biết.</p></div><div className="flex gap-2">{[1,2,3].map((value) => <span key={value} className={`grid h-10 w-10 place-items-center rounded-full font-bold ${step >= value ? "bg-cyan-300 text-violet-950" : "bg-white/10 text-white/50"}`}>{step > value ? <Check size={18} /> : value}</span>)}</div></div></header>
+      const saved = draft.current!;
+      for (const [index, file] of files.entries()) {
+        if (saved.uploaded.has(file)) continue;
+        setProgress(`Đang tải ảnh/video ${index + 1}/${files.length}…`);
+        await marketplaceAPI.uploadListingImage(saved.id, await (uploadFiles.current.get(file) ?? Promise.resolve(file)));
+        saved.uploaded.add(file);
+      }
+      setProgress("Đang gửi tin vào hàng chờ kiểm duyệt…");
+      let submitted: MarketplaceListing;
+      try {
+        submitted = await marketplaceAPI.publishListing(saved.id);
+      } catch (cause) {
+        const current = await marketplaceAPI.ownListings().then(items => items.find(item => item.publicId === saved.id)).catch(() => undefined);
+        if (!current || !["PENDING_REVIEW", "PUBLISHED"].includes(current.status)) throw cause;
+        submitted = current;
+      }
+      setSent(submitted);
+      requestAnimationFrame(() => {
+        heading.current?.focus({ preventScroll: true });
+        heading.current?.scrollIntoView({ block: "start" });
+      });
+    } catch (cause) {
+      const message = errorText(cause, "Không thể gửi tin. Vui lòng thử lại.");
+      setError(draft.current ? `${message} Nội dung đã lưu; các tệp tải thành công sẽ được giữ khi bạn thử lại.` : message);
+    } finally {
+      locked.current = false;
+      setProgress("");
+    }
+  }
 
-    <form onSubmit={(event) => event.preventDefault()} className="mt-7 rounded-[32px] border border-violet-100 bg-white p-6 shadow-[0_20px_70px_rgba(55,30,92,.10)] sm:p-10">
-      {step === 1 ? <section><StepTitle number="01" title="Thêm ảnh hoặc video của xe" description="AI xem 4 tệp đầu. Ưu tiên ảnh toàn xe, logo/tem phiên bản, bảng đồng hồ và giấy tờ đã che thông tin cá nhân. Không đăng CCCD hoặc thông tin nhạy cảm." />
-        <label className="mt-7 grid min-h-56 cursor-pointer place-items-center rounded-[28px] border-2 border-dashed border-violet-200 bg-gradient-to-br from-violet-50 to-cyan-50 p-8 text-center transition hover:border-violet-400"><div><span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-white text-violet-600 shadow"><ImagePlus size={29} /></span><p className="mt-4 text-lg font-extrabold">Chọn ảnh hoặc video</p><p className="mt-2 text-sm text-slate-500">Tối đa 12 tệp • Tổng không quá 20 MB</p></div><input type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" className="hidden" onChange={(event) => void selectFiles(Array.from(event.target.files || []))} /></label>
-        {previews.length ? <div className="mt-5 grid grid-cols-3 gap-3 sm:grid-cols-6">{previews.map((url, index) => files[index].type.startsWith("video/") ? <div key={url} className="relative"><video src={url} controls className="aspect-square w-full rounded-xl bg-black object-contain" /><FileVideo className="absolute left-2 top-2 rounded bg-black/60 p-1 text-white" size={23} /></div> : <img key={url} src={url} alt={`Ảnh ${index + 1}`} className="aspect-square w-full rounded-xl bg-slate-50 object-scale-down" />)}</div> : null}
-        {analyzing ? <StatusBox icon={<Loader2 className="animate-spin" />} title="AI đang xem ảnh/video..." text="Đang nhận diện loại xe, màu sắc và đặc điểm có thể quan sát." tone="violet" /> : vision ? vision.visionAvailable ? <StatusBox icon={<BrainCircuit />} title={`Đã nhận diện • độ tin cậy ${confidencePercent(vision.confidence)}%`} text={[[vision.brand, vision.model, vision.variant].filter(Boolean).join(" "), ...(vision.detectedFeatures || []), ...(vision.imageFeedback || [])].filter(Boolean).slice(0, 8).join(" • ") || "AI đã điền trước các trường nhận diện được. Bạn sẽ xác nhận ở bước tiếp theo."} tone="green" /> : <StatusBox icon={<CircleAlert />} title="Bạn vẫn có thể tiếp tục" text="AI thị giác hiện chưa khả dụng. Ảnh/video đã được giữ lại; hãy nhập thông tin xe ở bước tiếp theo." tone="amber" /> : null}
-      </section> : null}
+  const firstMedia = previews[0] || (existing?.images[0] ? resolveMarketplaceMediaUrl(existing.images[0]) : "");
+  const firstIsVideo = files[0]?.type.startsWith("video/") || (!files.length && /\.(mp4|webm)(?:\?|$)/i.test(firstMedia));
+  const modelName = matchingModels.find(item => String(item.id) === form.modelId)?.name;
+  const brandName = catalog.brands.find(item => String(item.id) === form.brandId)?.name;
 
-      {step === 2 ? <section><StepTitle number="02" title="Xác nhận thông tin tin đăng" description="Các trường có dấu * là bắt buộc. Hãy sửa lại nếu gợi ý AI chưa chính xác." /><div className="mt-7 grid gap-5 sm:grid-cols-2"><Field label="Loại phương tiện *"><select value={form.categoryId} onChange={(e)=>setForm(current=>({...current,categoryId:e.target.value,modelId:""}))} className="input-base"><option value="">Chọn loại xe</option>{categories.map((item)=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Field><Field label="Hãng xe"><select value={form.brandId} onChange={(e)=>setForm(current=>({...current,brandId:e.target.value,modelId:""}))} className="input-base"><option value="">Chưa chọn hãng</option>{brands.map((item)=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Field><Field label="Dòng xe"><select value={form.modelId} onChange={(e)=>update("modelId",e.target.value)} className="input-base" disabled={!form.categoryId || !form.brandId}><option value="">Chưa chọn dòng xe</option>{models.filter((item)=>String(item.brandId)===form.brandId && String(item.categoryId)===form.categoryId).map((item)=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Field><Field label="Hình thức"><select value={form.listingType} onChange={(e)=>update("listingType",e.target.value)} className="input-base"><option value="SALE">Bán</option><option value="EXCHANGE">Trao đổi</option><option value="SALE_OR_EXCHANGE">Bán hoặc trao đổi</option></select></Field><Field label="Tiêu đề *" wide><input value={form.title} maxLength={220} onChange={(e)=>update("title",e.target.value)} className="input-base" placeholder="Ví dụ: Honda SH 160i ABS 2024" /></Field><Field label="Tình trạng *"><select value={form.condition} onChange={(e)=>update("condition",e.target.value)} className="input-base"><option value="NEW">Mới</option><option value="LIKE_NEW">Như mới</option><option value="USED">Đã sử dụng</option><option value="RESTORED">Đã phục hồi</option><option value="DAMAGED">Cần sửa chữa</option></select></Field><Field label="Giá bán (VND) *"><input type="number" min="1" value={form.price} onChange={(e)=>update("price",e.target.value)} className="input-base" placeholder="Ví dụ: 80000000" /></Field><Field label="Tỉnh/Thành phố *"><input value={form.province} onChange={(e)=>update("province",e.target.value)} className="input-base" placeholder="Ví dụ: TP. Hồ Chí Minh" /></Field><Field label="Quận/Huyện"><input value={form.district} onChange={(e)=>update("district",e.target.value)} className="input-base" /></Field><Field label="Mô tả *" wide><textarea rows={6} maxLength={10000} value={form.description} onChange={(e)=>update("description",e.target.value)} className="input-base resize-none" placeholder="Tình trạng sử dụng, bảo dưỡng, giấy tờ và lý do bán..." /></Field></div>{missingRequired.length ? <p className="mt-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-700">Còn thiếu: {missingRequired.join(", ")}.</p> : <p className="mt-5 flex items-center gap-2 text-sm font-semibold text-emerald-600"><CheckCircle2 size={17} />Thông tin bắt buộc đã đầy đủ.</p>}</section> : null}
+  return <main className={`sell-page ${management ? "sell-page--staff" : ""}`}>
+    <div className="sell-shell">
+      <Link to={management ? listingPath : "/products"} onClick={event => { if (busy) event.preventDefault(); }} className="sell-return"><ArrowLeft size={17} />{management ? "Quản lý tin" : "Quay lại danh sách xe"}</Link>
+      <header className="sell-hero">
+        <h1>{editId ? "Chỉnh sửa tin đăng" : "Đăng tin bán xe"}</h1>
+        {!sent && <ol aria-label="Các bước đăng tin">
+          {steps.map((label, index) => <li key={label} aria-current={step === index + 1 ? "step" : undefined} data-complete={step > index + 1}>
+            <span>{step > index + 1 ? <Check size={14} /> : index + 1}</span>{label}
+          </li>)}
+        </ol>}
+      </header>
 
-      {existing?.images.length ? <div className="mt-5"><p className="text-sm text-slate-500">Ảnh hiện có (ảnh mới sẽ được bổ sung):</p><div className="mt-2 flex gap-3 overflow-x-auto">{existing.images.map(url=><div key={url} className="shrink-0"><a href={resolveMarketplaceMediaUrl(url)} target="_blank" rel="noreferrer" className="shrink-0 text-violet-700">{/\.(mp4|webm)$/i.test(url) ? <span>Xem video</span> : <img src={resolveMarketplaceMediaUrl(url)} alt="Ảnh xe hiện có" className="h-24 w-28 rounded-lg object-contain" />}</a><button type="button" disabled={submitting} onClick={async()=>{setSubmitting(true);try{setExisting(await marketplaceAPI.removeListingImage(existing.publicId,url));}catch(e){setError(e instanceof Error?e.message:"Không thể gỡ ảnh.");}finally{setSubmitting(false);}}} className="mt-1 text-xs font-semibold text-red-600">Gỡ ảnh khỏi tin</button></div>)}</div></div> : null}
-      {step === 3 ? <section><StepTitle number="03" title="Thông số và xác nhận đăng tin" description="Điền những mục bạn biết. Không chắc chắn thì để trống, không nên đoán." /><div className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-3"><NumberField label="Năm sản xuất" value={form.manufactureYear} onChange={(v)=>update("manufactureYear",v)} /><NumberField label="Năm đăng ký" value={form.registrationYear} onChange={(v)=>update("registrationYear",v)} /><NumberField label="Số km đã đi" value={form.mileageKm} onChange={(v)=>update("mileageKm",v)} /><Field label="Màu xe"><input value={form.exteriorColor} onChange={(e)=>update("exteriorColor",e.target.value)} className="input-base" /></Field><Field label="Nhiên liệu"><select value={form.fuelType} onChange={(e)=>update("fuelType",e.target.value)} className="input-base"><option value="">Chưa rõ</option><option value="GASOLINE">Xăng</option><option value="DIESEL">Dầu</option><option value="ELECTRIC">Điện</option><option value="HYBRID">Hybrid</option><option value="OTHER">Khác</option></select></Field><Field label="Hộp số"><select value={form.transmission} onChange={(e)=>update("transmission",e.target.value)} className="input-base"><option value="">Chưa rõ</option><option value="AUTOMATIC">Tự động</option><option value="MANUAL">Số sàn</option><option value="CVT">CVT</option><option value="SINGLE_SPEED">Một cấp</option><option value="OTHER">Khác</option></select></Field><NumberField label="Dung tích động cơ (cc)" value={form.engineCapacityCc} onChange={(v)=>update("engineCapacityCc",v)} /><NumberField label="Tầm hoạt động (km)" value={form.rangeKm} onChange={(v)=>update("rangeKm",v)} /><NumberField label="Số chỗ ngồi" value={form.seats} onChange={(v)=>update("seats",v)} /><NumberField label="Số đời chủ" value={form.ownersCount} onChange={(v)=>update("ownersCount",v)} /><Field label="Xuất xứ" wide><input value={form.origin} onChange={(e)=>update("origin",e.target.value)} className="input-base" placeholder="Lắp ráp trong nước hoặc nhập khẩu" /></Field></div><div className="mt-7 flex flex-wrap gap-5 rounded-2xl bg-violet-50 p-5"><label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={form.negotiable} onChange={(e)=>update("negotiable",e.target.checked)} />Có thể thương lượng</label><label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={form.exchangeAllowed} onChange={(e)=>update("exchangeAllowed",e.target.checked)} />Chấp nhận trao đổi</label></div><div className="mt-6 rounded-2xl border border-violet-100 p-5"><p className="font-extrabold">Trước khi đăng</p><ul className="mt-3 space-y-2 text-sm text-slate-600"><li>✓ Tôi đã kiểm tra thông tin và hình ảnh đúng với xe thực tế.</li><li>✓ Tôi hiểu MOTIONX không yêu cầu OTP, CVV hoặc mật khẩu ngân hàng.</li><li>✓ Tôi sẽ cho người mua xem xe và giấy tờ trước khi hoàn tất giao dịch.</li></ul></div></section> : null}
+      {sent ? <section className="sell-success">
+        <span className="sell-success-icon"><CheckCircle2 size={34} /></span>
+        <h2 ref={heading} tabIndex={-1}>Đã gửi tin kiểm duyệt</h2>
+        <p><strong>{sent.title}</strong> đã được tiếp nhận. Bạn có thể theo dõi kết quả trong mục Tin của tôi.</p>
+        <Link className="sell-button sell-button--primary" to={listingPath}>Xem tin của tôi <ArrowRight size={18} /></Link>
+      </section> : <form onSubmit={event => event.preventDefault()} className="sell-form">
+        <div className="sell-step-heading">
+          <h2 ref={heading} tabIndex={-1}>{["Thêm ảnh hoặc video", "Thông tin xe và tin đăng", "Thông số và gửi kiểm duyệt"][step - 1]}</h2>
+          <p>{["Chọn ảnh rõ toàn xe. Che thông tin cá nhân trên giấy tờ trước khi tải lên.", "Kiểm tra gợi ý AI và bổ sung các trường có dấu *.", "Điền thông số bạn biết và kiểm tra ảnh trước khi gửi."][step - 1]}</p>
+        </div>
 
-      {step === 3 ? <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-2xl border border-violet-200 bg-violet-50 p-5 text-sm text-slate-700"><input type="checkbox" checked={confirmed} onChange={(event)=>setConfirmed(event.target.checked)} className="mt-1 h-5 w-5 accent-violet-600" /><span><strong className="block text-slate-900">Xác nhận trước khi đăng tin</strong>Tôi đã xem lại thông tin, hình ảnh và đồng ý đăng tin này lên MOTIONX.</span></label> : null}
-      {error ? <p className="mt-6 rounded-xl bg-red-50 p-4 text-sm font-semibold text-red-600">{error}</p> : null}
-      <footer className="mt-8 flex flex-col-reverse gap-3 border-t border-violet-50 pt-6 sm:flex-row sm:justify-between">{step > 1 ? <button type="button" onClick={()=>{setError("");setConfirmed(false);setStep(step-1);}} className="rounded-2xl border border-violet-100 px-7 py-4 font-bold text-violet-700">Quay lại</button> : <span />}{step < 3 ? <button type="button" disabled={step === 1 && !files.length && !existing?.images.length} onClick={()=>{ if (step===2 && missingRequired.length) { setError(`Vui lòng bổ sung: ${missingRequired.join(", ")}.`); return; } setError("");setStep(step+1);}} className="flex items-center justify-center gap-2 rounded-2xl bg-[#171329] px-8 py-4 font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">Tiếp tục <ArrowRight size={18} /></button> : <button type="button" onClick={()=>void submit()} disabled={submitting || missingRequired.length > 0 || !confirmed || Boolean(editId && !existing)} className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-8 py-4 font-bold text-white shadow-lg disabled:cursor-not-allowed disabled:opacity-40">{submitting ? <><Loader2 className="animate-spin" size={18} />Đang gửi duyệt...</> : <>Gửi duyệt tin <ArrowRight size={18} /></>}</button>}</footer>
-    </form>
-  </div></main>;
-};
+        {step === 1 && <section>
+          <label className="sell-upload">
+            <ImagePlus size={28} /><strong>Chọn ảnh hoặc video</strong>
+            <span>Tối đa 12 tệp · Tổng 20 MB · AI xem 4 tệp đầu</span>
+            <input type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" onChange={event => {
+              const chosen = Array.from(event.target.files || []);
+              event.currentTarget.value = "";
+              void selectFiles(chosen);
+            }} />
+          </label>
+          <div className="sell-media-grid">{previews.map((url, index) => files[index].type.startsWith("video/")
+            ? <video key={url} src={url} controls />
+            : <img key={url} src={url} alt={`Ảnh xe ${index + 1}`} />)}</div>
+          {analyzing ? <p className="sell-note" role="status"><Loader2 className="animate-spin" size={18} />AI đang nhận diện xe. Bạn có thể tiếp tục điền thông tin.</p>
+            : vision && <p className="sell-note" role="status">{vision.visionAvailable ? <CheckCircle2 size={18} /> : <CircleAlert size={18} />}
+              {vision.visionAvailable ? `Đã nhận diện ${[vision.brand, vision.model].filter(Boolean).join(" ")}. Kiểm tra lại gợi ý ở bước tiếp theo.`
+                : "AI chưa nhận diện được xe. Ảnh đã được giữ để bạn tiếp tục nhập thông tin."}</p>}
+        </section>}
 
-const StepTitle = ({number,title,description}:{number:string;title:string;description:string}) => <div className="flex gap-4"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-violet-100 text-sm font-extrabold text-violet-700">{number}</span><div><h2 className="text-2xl font-extrabold">{title}</h2><p className="mt-1 text-sm leading-6 text-slate-500">{description}</p></div></div>;
-const Field = ({label,wide,children}:{label:string;wide?:boolean;children:ReactNode}) => <label className={`space-y-2 text-sm font-bold ${wide ? "sm:col-span-2 lg:col-span-full" : ""}`}>{label}{children}</label>;
-const NumberField = ({label,value,onChange}:{label:string;value:string;onChange:(value:string)=>void}) => <Field label={label}><input type="number" min="0" value={value} onChange={(e)=>onChange(e.target.value)} className="input-base" /></Field>;
-const StatusBox = ({icon,title,text,tone}:{icon:ReactNode;title:string;text:string;tone:"violet"|"green"|"amber"}) => <div className={`mt-5 flex gap-3 rounded-2xl p-4 ${tone==="green"?"bg-emerald-50 text-emerald-700":tone==="amber"?"bg-amber-50 text-amber-700":"bg-violet-50 text-violet-700"}`}><span className="shrink-0">{icon}</span><div><p className="font-extrabold">{title}</p><p className="mt-1 text-sm leading-6 opacity-80">{text}</p></div></div>;
+        {step === 2 && <div className="sell-details">
+          <div className="sell-groups">
+            <Group title="Nhận diện xe" icon={<Tag size={18} />}>
+              <Field label="Loại phương tiện *">
+                <select value={form.categoryId} onChange={event => setForm(current => ({ ...current, categoryId: event.target.value, modelId: "" }))}>
+                  <option value="">{catalogState === "loading" ? "Đang tải danh mục…" : "Chọn loại xe"}</option>
+                  {catalog.categories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </Field>
+              <Field label="Hãng xe">
+                <select value={form.brandId} onChange={event => setForm(current => ({ ...current, brandId: event.target.value, modelId: "" }))}>
+                  <option value="">Chọn hãng</option>{catalog.brands.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </Field>
+              <Field label="Dòng xe">
+                <select value={form.modelId} disabled={!matchingModels.length && !canKeepOldModel} onChange={event => update("modelId", event.target.value)}>
+                  <option value="">{modelPlaceholder}</option>
+                  {canKeepOldModel && <option value={form.modelId}>Giữ dòng xe đã lưu</option>}
+                  {matchingModels.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </Field>
+              <Field label="Tình trạng"><select value={form.condition} onChange={event => update("condition", event.target.value)}><Options items={conditions} /></select></Field>
+              {modelSet && catalogState === "ready" && !matchingModels.length && !canKeepOldModel &&
+                <p className="sell-grid-help">Bạn có thể ghi tên dòng xe vào tiêu đề khi danh mục chưa có mẫu phù hợp.</p>}
+              {catalogState === "error" && <p className="sell-grid-help">Chưa tải được danh mục. <button type="button" onClick={() => setCatalogRetry(value => value + 1)}>Tải lại danh mục</button></p>}
+            </Group>
+            <Group title="Giá và khu vực" icon={<MapPin size={18} />}>
+              <Field label="Giá bán *" suffix="VND"><input type="number" min="1" inputMode="numeric" value={form.price} onChange={event => update("price", event.target.value)} placeholder="Ví dụ 28000000" /></Field>
+              <Field label="Hình thức"><select value={form.listingType} onChange={event => update("listingType", event.target.value)}><Options items={listingTypes} /></select></Field>
+              <Field label="Tỉnh/Thành phố *"><input maxLength={120} value={form.province} onChange={event => update("province", event.target.value)} placeholder="Ví dụ TP. Hồ Chí Minh" /></Field>
+              <Field label="Quận/Huyện"><input maxLength={120} value={form.district} onChange={event => update("district", event.target.value)} /></Field>
+            </Group>
+            <Group title="Nội dung tin" icon={<ClipboardList size={18} />}>
+              <Field label="Tiêu đề *" wide><input maxLength={220} value={form.title} onChange={event => update("title", event.target.value)} placeholder="Ví dụ Honda Lead 125 2023 màu trắng" /></Field>
+              <Field label="Mô tả *" wide><textarea rows={5} maxLength={10000} value={form.description} onChange={event => update("description", event.target.value)} placeholder="Tình trạng thực tế, bảo dưỡng và giấy tờ của xe" /></Field>
+            </Group>
+          </div>
+          <aside className="sell-preview" aria-label="Xem trước tin">
+            <div className="sell-preview-picture">
+              {firstMedia && !firstIsVideo ? <img src={firstMedia} alt="Ảnh xem trước của xe" /> : firstIsVideo ? <FileVideo size={32} /> : <Camera size={32} />}
+            </div>
+            <div className="sell-preview-body">
+              <h3>{form.title.trim() || [brandName, modelName].filter(Boolean).join(" ") || "Tiêu đề tin đăng"}</h3>
+              <strong>{Number(form.price) > 0 ? formatMarketplacePrice(Number(form.price)) : "Chưa nhập giá"}</strong>
+              {form.province && <p><MapPin size={15} />{[form.district, form.province].filter(Boolean).join(", ")}</p>}
+              <div className="sell-preview-progress">
+                <span>{5 - missing.length}/5 thông tin bắt buộc</span>
+                <progress max={5} value={5 - missing.length} aria-label="Thông tin bắt buộc đã điền" />
+              </div>
+            </div>
+          </aside>
+        </div>}
 
-export default GuidedPostListingPage;
+        {existing?.images.length ? <div className="sell-existing">
+          <h3>Tệp đã lưu</h3>
+          <div className="sell-media-grid">{existing.images.map(url => <div key={url}>
+            <a href={resolveMarketplaceMediaUrl(url)} target="_blank" rel="noreferrer">{/\.(mp4|webm)(?:\?|$)/i.test(url)
+              ? "Xem video" : <img src={resolveMarketplaceMediaUrl(url)} alt="Ảnh xe đã lưu" />}</a>
+            <button type="button" disabled={busy} onClick={async () => {
+              setRemoving(true);
+              setError("");
+              try { setExisting(await marketplaceAPI.removeListingImage(existing.publicId, url)); }
+              catch (cause) { setError(errorText(cause, "Không thể gỡ ảnh.")); }
+              finally { setRemoving(false); }
+            }}>Gỡ tệp</button>
+          </div>)}</div>
+        </div> : null}
+
+        {step === 3 && <>
+          <Group title="Thông số bổ sung" icon={<ClipboardList size={18} />}>
+            {([
+              ["manufactureYear", "Năm sản xuất"], ["registrationYear", "Năm đăng ký"], ["mileageKm", "Số km đã đi"],
+              ["engineCapacityCc", "Dung tích động cơ (cc)"], ["rangeKm", "Tầm hoạt động (km)"], ["seats", "Số chỗ ngồi"], ["ownersCount", "Số đời chủ"],
+            ] as const).map(([key, label]) => <Field key={key} label={label}><input type="number" min="0" value={form[key]} onChange={event => update(key, event.target.value)} /></Field>)}
+            <Field label="Màu xe"><input maxLength={80} value={form.exteriorColor} onChange={event => update("exteriorColor", event.target.value)} /></Field>
+            <Field label="Nhiên liệu"><select value={form.fuelType} onChange={event => update("fuelType", event.target.value)}><option value="">Chưa rõ</option><Options items={fuels} /></select></Field>
+            <Field label="Hộp số"><select value={form.transmission} onChange={event => update("transmission", event.target.value)}><option value="">Chưa rõ</option><Options items={transmissions} /></select></Field>
+            <Field label="Xuất xứ" wide><input maxLength={120} value={form.origin} onChange={event => update("origin", event.target.value)} /></Field>
+          </Group>
+          <div className="sell-toggles">
+            <label><input type="checkbox" checked={form.negotiable} onChange={event => update("negotiable", event.target.checked)} />Có thể thương lượng</label>
+            <label><input type="checkbox" checked={form.exchangeAllowed} onChange={event => update("exchangeAllowed", event.target.checked)} />Chấp nhận trao đổi</label>
+          </div>
+          <label className="sell-confirm">
+            <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
+            Tôi xác nhận thông tin và hình ảnh đúng với xe thực tế.
+          </label>
+        </>}
+
+        {error && <p className="sell-note sell-note--error" role="alert"><CircleAlert size={18} />{error}</p>}
+        {progress && <p className="sell-note" role="status"><Loader2 size={18} className="animate-spin" />{progress}</p>}
+        <footer className="sell-footer">
+          {step > 1 && <button type="button" className="sell-button" disabled={busy} onClick={() => goTo(step - 1)}><ArrowLeft size={17} />Quay lại</button>}
+          {step < 3 ? <button type="button" className="sell-button sell-button--primary"
+            disabled={busy || (step === 1 && !files.length && !existing?.images.length)}
+            onClick={() => {
+              if (step === 2 && missing.length) { setError(`Vui lòng bổ sung ${missing.join(", ")}.`); return; }
+              goTo(step + 1);
+            }}>Tiếp tục <ArrowRight size={18} /></button>
+            : <button type="button" onClick={() => void submit()} disabled={busy || !confirmed || Boolean(editId && !existing)} className="sell-button sell-button--primary">
+              {progress ? <><Loader2 size={18} className="animate-spin" />Đang xử lý</> : <>Gửi tin kiểm duyệt <ArrowRight size={18} /></>}
+            </button>}
+        </footer>
+      </form>}
+    </div>
+  </main>;
+}
