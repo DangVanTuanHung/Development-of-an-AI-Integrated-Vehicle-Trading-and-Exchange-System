@@ -328,6 +328,49 @@ class MarketplaceChatAdvisorTest {
         assertTrue(answer.recommendations().get(0).reason().contains("nằm trong ngân sách"));
     }
 
+    @Test void commuteDefaultsToMotorcyclesAndExplainsTheRouteAndBudget() {
+        when(listings.categories()).thenReturn(List.of(Map.of("id", 3L, "name", "Xe máy điện"),
+            Map.of("id", 7L, "name", "Xe máy"), Map.of("id", 8L, "name", "Xe đạp")));
+        var lowPrice = listing(5, "Yamaha Exciter 150", 300_000, 7, "Hà Nội", null);
+        var bicycle = listing(6, "Xe đạp 30 tốc độ", 3_200_000, 8, "Hà Nội", null);
+        var scooter = withTransmission(listing(7, "Honda Vision", 22_000_000, 7, "Hà Nội", null), "CVT");
+        var manual = withTransmission(listing(8, "Honda Wave", 16_000_000, 7, "Hà Nội", null), "MANUAL");
+        when(listings.publicListings()).thenReturn(List.of(lowPrice, bicycle, scooter, bike20, manual, bike30));
+
+        var answer = ask("Tư vấn xe đi làm 30 km mỗi ngày, ngân sách dưới 30 triệu");
+        assertEquals("marketplace_commute_recommendation", answer.matchedIntent());
+        assertEquals(List.of(1L, 7L, 8L), answer.recommendations().stream().map(r -> r.id()).toList());
+        assertTrue(answer.recommendations().get(0).reason().contains("chỗ sạc"));
+        assertTrue(answer.recommendations().get(1).reason().contains("hộp số CVT"));
+        assertTrue(answer.recommendations().get(1).reason().contains("30 km/ngày"));
+        assertTrue(answer.recommendations().get(2).reason().contains("quen sang số"));
+        assertTrue(answer.recommendations().stream().allMatch(r -> r.reason().contains("nằm trong ngân sách")));
+        assertFalse(answer.answer().contains("Xe đạp"));
+
+        var followup = ask("Ngân sách dưới 21 triệu");
+        assertEquals("marketplace_commute_recommendation", followup.matchedIntent());
+        assertFalse(followup.recommendations().stream().anyMatch(r -> r.id() == 6L));
+        assertTrue(followup.answer().contains("30 km/ngày"));
+    }
+
+    @Test void commuteKeepsTheRequestedTypeAndDoesNotSubstituteBicyclesByDefault() {
+        when(listings.categories()).thenReturn(List.of(Map.of("id", 8L, "name", "Xe đạp")));
+        var bicycle = listing(6, "Xe đạp Trinx", 3_200_000, 8, "Hà Nội", null);
+        when(listings.publicListings()).thenReturn(List.of(bicycle));
+        var generic = ask("Tư vấn xe đi làm dưới 30 triệu");
+        assertEquals("marketplace_commute_no_matches", generic.matchedIntent());
+        assertTrue(generic.recommendations().isEmpty());
+
+        var explicit = ask("Đổi nhu cầu, tìm xe đạp đi làm dưới 5 triệu");
+        assertEquals(List.of(6L), explicit.recommendations().stream().map(r -> r.id()).toList());
+    }
+
+    private ListingResponse withTransmission(ListingResponse item, String transmission) {
+        var data = mapper.convertValue(item, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+        data.put("transmission", transmission);
+        return mapper.convertValue(data, ListingResponse.class);
+    }
+
     private ListingResponse truck(long id, String title, String description) {
         when(listings.categories()).thenReturn(List.of(Map.of("id", 3L, "name", "Xe điện"),
             Map.of("id", 7L, "name", "Xe tải, xe ben")));

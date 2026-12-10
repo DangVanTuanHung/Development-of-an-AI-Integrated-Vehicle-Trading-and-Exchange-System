@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class MarketplaceChatAdvisor {
     private static final Pattern DISTANCE = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*km\\b");
+    private static final Pattern BUDGET_AMOUNT = Pattern.compile("\\b\\d+(?:[.,]\\d+)*\\s*(?:trieu|tr|ty|dong|vnd)\\b");
     private static final Duration SESSION_TTL = Duration.ofMinutes(30);
     private final MarketplaceListingService listings;
     private final Clock clock;
@@ -43,6 +44,9 @@ public class MarketplaceChatAdvisor {
             || previous != null && has(message, "o dau", "bao nhieu", "thuong luong", "di duoc bao xa");
         boolean wantsReasons = has(message, "vi sao", "tai sao", "ly do");
         followup |= wantsReasons && previous != null;
+        boolean commuteSearch = !compare && ordinal == 0 && has(message, "di lam", "den cong ty")
+            && (!followup || budget != null || has(message, "tim", "tu van", "goi y", "can mua"));
+        if (commuteSearch && (category == null || "electric".equals(category))) category = "xe may";
         boolean cargoSearch = "xe tai".equals(category) && ordinal == 0
             && (!followup || has(message, "tim xe", "can mua", "muon mua", "goi y", "tu van"));
         boolean policy = has(message, "bao hanh", "tra gop", "doi tra", "hoan tien", "thanh toan", "dat coc");
@@ -55,6 +59,7 @@ public class MarketplaceChatAdvisor {
         boolean needsForm = message.startsWith("doi nhu cau. tu van mua xe theo bieu mau");
         Matcher notes = Pattern.compile("mong muon bo sung:\\s*([^;]+)").matcher(message);
         String nameQuery = needsForm ? (notes.find() ? notes.group(1) : "") : message;
+        if (commuteSearch) nameQuery = BUDGET_AMOUNT.matcher(DISTANCE.matcher(nameQuery).replaceAll(" ")).replaceAll(" ");
         Map<Long, String> categories = new HashMap<>();
         for (Map<String, Object> entry : listings.categories()) {
             categories.put(((Number) entry.get("id")).longValue(), String.valueOf(entry.get("name")));
@@ -108,7 +113,7 @@ public class MarketplaceChatAdvisor {
         if (compare && selected.size() == 1) {
             return response("marketplace_compare_clarify", "Mình mới xác định được một tin. Bạn muốn so sánh với mẫu xe nào nữa?", cards(selected, categories));
         }
-        if (!selected.isEmpty() && !cargoSearch && !cheaper && budget == null && !has(message, "di xa nhat", "nhanh nhat")) {
+        if (!selected.isEmpty() && !cargoSearch && !commuteSearch && !cheaper && budget == null && !has(message, "di xa nhat", "nhanh nhat")) {
             if (selected.size() > 1 && !compare && !wantsReasons && !has(message, "cac", "nhung", "hinh anh", "gia")) {
                 return response("marketplace_clarify", "Mình tìm thấy nhiều tin phù hợp. Bạn muốn hỏi xe nào trong các tin bên dưới?", cards(selected.stream().limit(3).toList(), categories));
             }
@@ -143,12 +148,13 @@ public class MarketplaceChatAdvisor {
             || cheaper && current != null && "ELECTRIC".equals(current.fuelType());
         boolean exchange = has(message, "trao doi", "doi xe") && !has(message, "khong trao doi", "khong doi xe", "chi mua");
         Integer distance = dailyDistance(message);
+        boolean commute = commuteSearch || old.commute() && (category == null || category.equals(old.category()));
         Filters filters = new Filters(budget != null ? budget : old.budget(),
             category != null ? category : old.category(), province != null ? provinceKey(province) : old.province(),
             category != null ? electric : electric || old.electric(),
             exchange || (!has(message, "khong doi", "khong trao doi", "chi mua") && old.exchange()),
             distance != null ? distance : old.distance(),
-            requestedLoad != null ? requestedLoad : old.payloadKg());
+            requestedLoad != null ? requestedLoad : commute ? null : old.payloadKg(), commute);
         if (filters.budget() == null && filters.category() == null && filters.province() == null
             && !filters.exchange() && filters.distance() == null && filters.payloadKg() == null && named.isEmpty()
             && !cheaper && !has(message, "re nhat", "di xa nhat", "nhanh nhat", "toc do", "danh sach", "dang co", "san pham", "can mua", "muon mua", "co khong", "con khong", "ban khong")) {
@@ -166,31 +172,36 @@ public class MarketplaceChatAdvisor {
         boolean requestedModelMissing = missingExactModel || named.isEmpty() && has(message, "bmw", "porsche", "mercedes", "tesla", "toyota", "mazda", "kia", "hyundai", "byd", "vinfast", "yadea", "honda", "yamaha", "zero")
             || named.isEmpty() && !hasPage && has(message, "xe") && has(message, "co khong", "con khong", "ban khong");
         Matcher formCategory = Pattern.compile("loai xe:\\s*([^;]+)").matcher(message);
-        final String exactCategory = message.startsWith("doi nhu cau. tu van mua xe theo bieu mau") && formCategory.find() ? formCategory.group(1).trim() : null;
+        String formType = needsForm && formCategory.find() ? formCategory.group(1).trim() : null;
+        final String exactCategory = commuteSearch && "xe dien".equals(formType) ? null : formType;
         boolean cargo = "xe tai".equals(filters.category());
+        boolean commuterMotorbike = filters.commute() && "xe may".equals(filters.category());
+        Comparator<ListingResponse> byPrice = Comparator.comparing(ListingResponse::price);
+        Comparator<ListingResponse> order = longestRange ? Comparator.comparing(ListingResponse::rangeKm, Comparator.reverseOrder())
+            : commuterMotorbike ? Comparator.comparingInt((ListingResponse l) -> commutePriority(l, categories)).reversed().thenComparing(byPrice)
+            : byPrice;
         List<ListingResponse> candidates = (requestedModelMissing ? List.<ListingResponse>of() : named.isEmpty() ? available : named).stream()
             .filter(l -> matches(l, filters, categories))
             .filter(l -> filters.payloadKg() == null || meetsPayload(l, filters.payloadKg()))
             .filter(l -> exactCategory == null || exactCategory.equals(normalize(categories.get(l.categoryId()))))
             .filter(l -> cheaperThan == null || l.price().compareTo(cheaperThan) < 0)
             .filter(l -> !longestRange || validRange(l.rangeKm()))
-            .sorted(longestRange ? Comparator.comparing(ListingResponse::rangeKm, Comparator.reverseOrder())
-                : Comparator.comparing(ListingResponse::price))
+            .sorted(order)
             .limit(3).toList();
         remember(request.chatId(), candidates, filters);
         if (candidates.isEmpty()) {
             // Preserve vehicle type, exchange requirements and explicit cheaper-than bounds.
             // Only relax preferences with a visible explanation; never call alternatives exact matches.
-            Filters related = new Filters(null, filters.category(), null, filters.electric(), filters.exchange(), null, null);
+            Filters related = new Filters(null, filters.category(), null, filters.electric(), filters.exchange(), null, null, filters.commute());
             List<ListingResponse> alternatives = (named.isEmpty() ? available : named).stream()
                 .filter(l -> matches(l, related, categories))
                 .filter(l -> payloadMayFit(l, filters.payloadKg()))
                 .filter(l -> exactCategory == null || exactCategory.equals(normalize(categories.get(l.categoryId()))))
                 .filter(l -> cheaperThan == null || l.price().compareTo(cheaperThan) < 0)
                 .filter(l -> !longestRange || validRange(l.rangeKm()))
-                .sorted(Comparator.<ListingResponse>comparingInt(l -> differences(l, filters).size())
+                .sorted(Comparator.<ListingResponse>comparingInt(l -> differences(l, filters, categories).size())
                     .thenComparing(l -> budgetGap(l.price(), filters.budget()))
-                    .thenComparing(ListingResponse::price)
+                    .thenComparing(order)
                     .thenComparing(l -> l.publicId().toString()))
                 .limit(3).toList();
             remember(request.chatId(), alternatives, filters);
@@ -210,6 +221,10 @@ public class MarketplaceChatAdvisor {
                     return response("marketplace_cargo_no_matches",
                         "Mình ưu tiên tìm xe tải cho " + need + ". Hiện chưa tìm được tin xe tải có tải trọng đáp ứng hoặc cần xác nhận thêm. Bạn có thể cho mình biết khu vực hoặc ngân sách muốn mở rộng để tìm tiếp. Trước khi mua, hãy đối chiếu tải trọng chở hàng trên giấy đăng kiểm.", List.of());
                 }
+                if (commuterMotorbike) {
+                    return response("marketplace_commute_no_matches",
+                        "Mình sẽ tìm trong nhóm xe máy phù hợp để đi làm. Hiện chưa thấy tin xe máy đáp ứng các lựa chọn của bạn. Bạn có thể cho mình biết khu vực khác để tìm tiếp hoặc cho phép xem thêm xe máy xăng và xe máy điện.", List.of());
+                }
                 return response("marketplace_no_matches", "Mình sẽ cùng bạn chọn hướng phù hợp hơn. Bạn ưu tiên giữ ngân sách, loại xe hay khu vực trước để mình tiếp tục tư vấn?", List.of());
             }
             String explanation = "Với nhu cầu " + describeFilters(filters)
@@ -223,14 +238,17 @@ public class MarketplaceChatAdvisor {
                 cards(alternatives, categories, l -> recommendationReason(l, filters, categories)));
         }
         String answer = (cargo ? "Mình ưu tiên xe tải cho nhu cầu chở hàng của bạn"
+            : commuterMotorbike ? "Mình gợi ý các xe máy sau cho nhu cầu đi làm của bạn"
             : compare ? "So sánh các tin phù hợp" : "Mình tìm được các tin đang bán")
             + " theo " + describeFilters(filters) + ":\n" + String.join("\n", candidates.stream()
                 .map(l -> "- " + l.title() + " · " + money(l.price()) + ". Vì sao gợi ý: " + recommendationReason(l, filters, categories)).toList())
             + "\nĐây là giá chào bán do người đăng cung cấp, chưa phải giá giao dịch hoặc tổng chi phí lăn bánh."
-            + (filters.distance() != null || longestRange ? "\nTầm hoạt động là thông số khai báo, không bảo đảm quãng đường thực tế; cần xác nhận tình trạng pin và điều kiện sử dụng với người bán." : "")
+            + ((filters.distance() != null || longestRange) && candidates.stream().anyMatch(l -> electricVehicle(l, categories))
+                ? "\nVới xe điện, hãy kiểm tra tình trạng pin và quãng đường thực tế với người bán." : "")
             + "\nBạn muốn xem kỹ tin nào?";
         if (cargo) answer += "\nTrước khi mua, hãy đối chiếu tải trọng chở hàng trên giấy đăng kiểm và kiểm tra kích thước thùng.";
-        return response(cargo ? "marketplace_cargo_recommendation" : "marketplace_recommendation", answer,
+        return response(cargo ? "marketplace_cargo_recommendation"
+            : commuterMotorbike ? "marketplace_commute_recommendation" : "marketplace_recommendation", answer,
             cards(candidates, categories, l -> recommendationReason(l, filters, categories)));
     }
 
@@ -300,22 +318,52 @@ public class MarketplaceChatAdvisor {
         return requirement == null ? source : source + (declared.compareTo(requirement) >= 0
             ? ", đạt mức " : ", thấp hơn mức ") + TruckPayload.label(requirement) + " bạn cần";
     }
+    private boolean electricVehicle(ListingResponse listing, Map<Long, String> categories) {
+        String category = normalize(categories.get(listing.categoryId()));
+        return "ELECTRIC".equals(listing.fuelType()) || has(category, "xe dien", "xe may dien", "xe dap dien", "o to dien");
+    }
+
+    private int commutePriority(ListingResponse listing, Map<Long, String> categories) {
+        if (electricVehicle(listing, categories) && validRange(listing.rangeKm())) return 2;
+        return switch (Objects.toString(listing.transmission(), "")) {
+            case "AUTOMATIC", "CVT" -> 2;
+            case "MANUAL" -> 1;
+            default -> 0;
+        };
+    }
+
+    private String commuteReason(ListingResponse listing, Filters filters, Map<Long, String> categories) {
+        String trip = filters.distance() == null ? "đi làm hằng ngày" : "đi làm khoảng " + filters.distance() + " km/ngày";
+        if (electricVehicle(listing, categories)) {
+            return "xe máy điện đáng cân nhắc để " + trip + " nếu bạn có chỗ sạc thuận tiện ở nhà hoặc nơi làm việc";
+        }
+        return switch (Objects.toString(listing.transmission(), "")) {
+            case "CVT", "AUTOMATIC" -> "hộp số " + ("CVT".equals(listing.transmission()) ? "CVT" : "tự động")
+                + " thuận tiện khi " + trip + ", nhất là trên tuyến có nhiều đoạn dừng rồi đi tiếp";
+            case "MANUAL" -> "có thể cân nhắc để " + trip
+                + " nếu bạn quen sang số; nên chạy thử trên tuyến tương tự đường đi làm";
+            default -> "đây là một lựa chọn xe máy để " + trip
+                + "; nên hỏi loại hộp số, tình trạng xe và chạy thử trước khi quyết định";
+        };
+    }
+
     private String recommendationReason(ListingResponse listing, Filters filters, Map<Long, String> categories) {
         List<String> reasons = new ArrayList<>();
         String type = categories.get(listing.categoryId());
         if (truck(listing, categories)) reasons.add("thuộc nhóm xe tải dùng để chở hàng; " + payloadReason(listing, filters.payloadKg()));
+        else if (filters.commute() && "xe may".equals(filters.category())) reasons.add(commuteReason(listing, filters, categories));
         else {
             if (type != null) reasons.add("thuộc nhóm " + type);
             if (filters.payloadKg() != null) reasons.add(payloadReason(listing, filters.payloadKg()));
         }
         if (listing.price() != null && filters.budget() != null && filters.budget().matches(listing.price())) reasons.add("giá chào " + money(listing.price()) + " nằm trong ngân sách");
         if (filters.province() != null && provinceKey(listing.province()).contains(filters.province())) reasons.add("có thể xem xe ở " + listing.province());
-        if (filters.distance() != null && "ELECTRIC".equals(listing.fuelType())
+        if (filters.distance() != null && electricVehicle(listing, categories)
             && validRange(listing.rangeKm()) && listing.rangeKm() >= filters.distance()) {
             reasons.add("tin công bố tầm hoạt động " + listing.rangeKm() + " km, đáp ứng quãng đường " + filters.distance() + " km/ngày theo thông số người bán");
         }
         if (filters.exchange() && offersExchange(listing)) reasons.add("tin có hỗ trợ trao đổi");
-        reasons.addAll(differences(listing, filters));
+        reasons.addAll(differences(listing, filters, categories));
         return reasons.isEmpty() ? "tin đang công khai; có thể mở tin để kiểm tra thêm thông số và liên hệ người bán"
             : String.join("; ", reasons) + ".";
     }
@@ -327,7 +375,8 @@ public class MarketplaceChatAdvisor {
         if ("oto".equals(f.category()) && !has(type, "o to", "oto")) return false;
         boolean legacyElectricMotorbike = "xe dien".equals(type) && "ELECTRIC".equals(l.fuelType())
             && Pattern.compile("\\b(?:evo\\s*\\d+|feliz|klara|vento|theon)\\b").matcher(title).find();
-        if ("xe may".equals(f.category()) && !(has(type, "xe may") || has(title, "xe may", "scooter") || legacyElectricMotorbike)) return false;
+        if ("xe may".equals(f.category()) && !(has(type, "xe may") || legacyElectricMotorbike
+            || !f.commute() && has(title, "xe may", "scooter"))) return false;
         if ("xe dap".equals(f.category()) && !has(type + " " + title, "xe dap", "bicycle", "ebike")) return false;
         if ("xe tai".equals(f.category()) && !truck(l, categories)) return false;
         if ("phu tung".equals(f.category()) && !has(type, "phu tung")) return false;
@@ -336,7 +385,7 @@ public class MarketplaceChatAdvisor {
         if (f.electric() && !("ELECTRIC".equals(l.fuelType()) || has(type, "xe dien") || has(title, "dien"))) return false;
         if (f.exchange() && !offersExchange(l)) return false;
         if (f.province() != null && !provinceKey(l.province()).contains(f.province())) return false;
-        return f.distance() == null || !"ELECTRIC".equals(l.fuelType()) || validRange(l.rangeKm()) && l.rangeKm() >= f.distance();
+        return f.distance() == null || !electricVehicle(l, categories) || validRange(l.rangeKm()) && l.rangeKm() >= f.distance();
     }
     private boolean offersExchange(ListingResponse listing) {
         return listing.exchangeAllowed() || "EXCHANGE".equals(listing.listingType()) || "SALE_OR_EXCHANGE".equals(listing.listingType());
@@ -347,7 +396,7 @@ public class MarketplaceChatAdvisor {
         return budget.min() == null ? BigDecimal.ZERO : budget.min().subtract(price).abs();
     }
 
-    private List<String> differences(ListingResponse listing, Filters filters) {
+    private List<String> differences(ListingResponse listing, Filters filters, Map<Long, String> categories) {
         List<String> reasons = new ArrayList<>();
         if (listing.price() != null && filters.budget() != null && !filters.budget().matches(listing.price())) {
             BigDecimal gap = budgetGap(listing.price(), filters.budget());
@@ -358,7 +407,7 @@ public class MarketplaceChatAdvisor {
         if (filters.province() != null && !provinceKey(listing.province()).contains(filters.province())) {
             reasons.add(listing.province() == null ? "cần xác nhận khu vực" : "khác khu vực: " + listing.province());
         }
-        if (filters.distance() != null && "ELECTRIC".equals(listing.fuelType()) && (!validRange(listing.rangeKm()) || listing.rangeKm() < filters.distance())) {
+        if (filters.distance() != null && electricVehicle(listing, categories) && (!validRange(listing.rangeKm()) || listing.rangeKm() < filters.distance())) {
             reasons.add(validRange(listing.rangeKm()) ? "tầm hoạt động khai báo " + listing.rangeKm() + " km, thấp hơn nhu cầu"
                 : "cần xác nhận thêm tầm hoạt động phù hợp quãng đường");
         }
@@ -428,7 +477,7 @@ public class MarketplaceChatAdvisor {
         }
         if (f.province() != null) parts.add("khu vực " + f.province());
         if (f.exchange()) parts.add("có hỗ trợ trao đổi");
-        if (f.distance() != null) parts.add("tầm hoạt động khai báo ít nhất " + f.distance() + " km");
+        if (f.distance() != null) parts.add("quãng đường khoảng " + f.distance() + " km/ngày");
         if (f.payloadKg() != null) parts.add("tải trọng chở hàng từ " + TruckPayload.label(f.payloadKg()));
         return parts.isEmpty() ? "giá chào bán tăng dần" : String.join(", ", parts);
     }
@@ -461,8 +510,8 @@ public class MarketplaceChatAdvisor {
                 && (max == null || (maxExclusive ? price.compareTo(max) < 0 : price.compareTo(max) <= 0));
         }
     }
-    private record Filters(Budget budget, String category, String province, boolean electric, boolean exchange, Integer distance, BigDecimal payloadKg) {
-        static Filters empty() { return new Filters(null, null, null, false, false, null, null); }
+    private record Filters(Budget budget, String category, String province, boolean electric, boolean exchange, Integer distance, BigDecimal payloadKg, boolean commute) {
+        static Filters empty() { return new Filters(null, null, null, false, false, null, null, false); }
     }
     private record Session(List<UUID> ids, Filters filters, Instant updated) {}
 }
