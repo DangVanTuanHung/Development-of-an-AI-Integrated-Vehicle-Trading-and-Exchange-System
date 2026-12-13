@@ -32,6 +32,14 @@ class ChatbotRoutingTest {
     @ParameterizedTest
     @CsvSource({
         "Phương thức giao dịch của trang web là gì?,deal_workflow,/deals",
+        "Website hoạt động như thế nào,site_overview,/viewings",
+        "Trang web này vận hành ra sao?,site_overview,/deals",
+        "MOTIONX dùng như thế nào?,site_overview,/sell",
+        "Toi can biet website hoat dong ra sao,site_overview,/deals",
+        "Tìm tin xe ở đâu?,discovery,Trang chủ",
+        "AI không nhận diện được ảnh khi đăng tin,listing_recognition,/sell",
+        "Đổi số điện thoại ở đâu?,avatar,/profile",
+        "Mình đặt cọc bao nhiêu?,payment_methods,/deals",
         "Giao dịch trên MOTIONX gồm những bước nào?,deal_workflow,/deals",
         "Có những hình thức nào để thanh toán?,payment_methods,/deals",
         "Sao đã chuyển tiền mà giao dịch chưa cập nhật?,payment_help,/deals",
@@ -54,6 +62,15 @@ class ChatbotRoutingTest {
         for (String detail : List.of("người bán chấp nhận", "Chuyển khoản", "Tiền mặt khi nhận xe", "bàn giao")) {
             assertTrue(answer.contains(detail), detail);
         }
+    }
+
+    @Test void overviewFollowUpUsesTheWebsiteContextWithoutTreatingItAsVehicleAdvice() {
+        var welcome = service.ask(request("Tôi không biết cách sử dụng trang web này bạn hãy hướng dẫn tôi đi"));
+        assertEquals("help_site_overview", welcome.matchedIntent());
+        assertEquals("help_site_overview", service.ask(request("Bắt đầu từ đâu?")).matchedIntent());
+        assertEquals("out_of_scope", service.ask(new ChatbotAskRequest("Bắt đầu từ đâu?", null, "new-chat")).matchedIntent());
+        assertEquals("help_choose_topic", service.ask(request("Hướng dẫn tôi mục này trên website này")).matchedIntent());
+        verifyNoInteractions(marketplace, knowledge, gemini);
     }
 
     @Test void suspiciousListingReportFromVehiclePageDoesNotLookUpOrRecommendVehicles() {

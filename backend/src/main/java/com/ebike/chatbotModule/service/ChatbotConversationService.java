@@ -60,6 +60,24 @@ public class ChatbotConversationService {
         if (!matches.isEmpty()) {
             return response("help_" + matches.get(0).id(), String.join("\n\n", matches.stream().map(HelpEntry::answer).toList()));
         }
+        if (social.matches("(?:the )?(?:hoat dong (?:nhu the nao|the nao|ra sao)|bat dau tu dau|lam gi dau tien|buoc dau la gi)")) {
+            List<Turn> turns = history(request.chatId());
+            if (turns.size() >= 2) {
+                Turn previousQuestion = turns.get(turns.size() - 2);
+                Turn previousAnswer = turns.get(turns.size() - 1);
+                String previousText = ChatText.normalize(previousQuestion.text());
+                var overview = help.stream().filter(entry -> "site_overview".equals(entry.id()))
+                    .filter(entry -> "user".equals(previousQuestion.role()) && entry.matches(previousText)
+                        || "assistant".equals(previousAnswer.role()) && entry.answer().equals(previousAnswer.text()))
+                    .findFirst();
+                if (overview.isPresent()) return response("help_site_overview", overview.get().answer());
+            }
+        }
+        if (ChatText.has(text, "motionx", "trang web nay", "website nay", "nen tang nay")
+            && ChatText.has(text, "huong dan", "cach", "lam sao", "o dau", "co ho tro", "co chuc nang")
+            && !ChatbotScope.hasVehicleTopic(text)) {
+            return response("help_choose_topic", "Bạn muốn được hướng dẫn mục nào trên MOTIONX? Mình có thể hướng dẫn tìm tin, đăng tin, so sánh, đặt lịch xem xe, gửi đề nghị mua, theo dõi giao dịch hoặc báo cáo tin.");
+        }
         return null;
     }
 

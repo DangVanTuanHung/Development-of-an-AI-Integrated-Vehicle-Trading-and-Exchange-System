@@ -43,8 +43,8 @@
   },
   {
     "id": "avatar",
-    "phrases": ["đổi ảnh đại diện", "ảnh đại diện không hiện", "avatar không hiện", "cập nhật avatar", "đổi avatar", "sửa hồ sơ"],
-    "answer": "Mở hồ sơ tại /customer/profile để cập nhật thông tin và ảnh đại diện. Ảnh hỗ trợ JPEG, PNG hoặc WebP, tối đa 5 MB. Sau khi lưu, tải lại trang chi tiết tin đăng để kiểm tra; nếu ảnh không tải được, giao diện dùng chữ cái đầu tên làm ảnh thay thế."
+    "phrases": ["đổi ảnh đại diện", "ảnh đại diện không hiện", "avatar không hiện", "cập nhật avatar", "đổi avatar", "sửa hồ sơ", "đổi số điện thoại", "cập nhật số điện thoại", "sửa thông tin cá nhân", "thông tin tài khoản ở đâu"],
+    "answer": "Đăng nhập và mở Hồ sơ (/profile). Bạn có thể cập nhật tên, số điện thoại và ảnh đại diện rồi lưu thay đổi. Với ảnh, chọn JPEG, PNG hoặc WebP tối đa 5 MB."
   },
   {
     "id": "favorites",
@@ -74,9 +74,9 @@
   },
   {
     "id": "payment_methods",
-    "phrases": ["cách thanh toán", "thanh toán thế nào", "thanh toán như thế nào", "trả tiền mặt khi nhận xe", "cách đặt cọc", "cọc như thế nào"],
+    "phrases": ["cách thanh toán", "thanh toán thế nào", "thanh toán như thế nào", "trả tiền mặt khi nhận xe", "cách đặt cọc", "cọc như thế nào", "đặt cọc bao nhiêu", "tiền cọc bao nhiêu", "xem số tiền cọc ở đâu"],
     "termGroups": [["thanh toán", "phương thức"], ["thanh toán", "hình thức"], ["thanh toán", "chọn cách"], ["tiền mặt", "có hỗ trợ"], ["đặt cọc", "khi nào"]],
-    "answer": "Sau khi người bán chấp nhận đề nghị, mở Giao dịch (/deals). Bạn có thể chọn chuyển khoản tiền cọc rồi thanh toán phần còn lại, hoặc trả toàn bộ bằng tiền mặt khi nhận xe. Với chuyển khoản, người bán xác nhận đã nhận tiền ở từng bước. Số tiền và các thao tác khả dụng hiển thị trong giao dịch."
+    "answer": "Sau khi người bán chấp nhận đề nghị, mở Giao dịch (/deals) để xem số tiền cọc, số tiền còn lại và các bước đang khả dụng. Bạn có thể chọn chuyển khoản tiền cọc rồi thanh toán phần còn lại, hoặc trả toàn bộ bằng tiền mặt khi nhận xe. Với chuyển khoản, người bán xác nhận đã nhận tiền ở từng bước."
   },
   {
     "id": "viewing",
@@ -98,14 +98,26 @@
   },
   {
     "id": "site_overview",
-    "phrases": ["trang web này làm gì", "trang web này dùng để làm gì", "motionx dùng để làm gì", "cách sử dụng trang web", "cách dùng trang web"],
-    "termGroups": [["trang web", "chức năng gì"], ["motionx", "chức năng gì"], ["motionx", "tính năng gì"], ["trang web", "nghiệp vụ"]],
-    "answer": "MOTIONX hỗ trợ tìm và so sánh xe, đăng tin bán xe, lưu tin yêu thích, nhắn người bán, đặt lịch xem xe, gửi đề nghị mua hoặc trao đổi xe. Bạn có thể theo dõi thanh toán và bàn giao trong Giao dịch (/deals), hoặc gửi yêu cầu ở Hỗ trợ (/support)."
+    "phrases": ["trang web này làm gì", "trang web này dùng để làm gì", "motionx dùng để làm gì", "cách sử dụng trang web", "cách dùng trang web", "website này dùng để làm gì", "website hoạt động như thế nào", "web hoạt động như thế nào", "trang web hoạt động như thế nào", "motionx hoạt động ra sao", "hướng dẫn dùng web", "web này hoạt động ra sao", "website hoạt động thế nào", "website hoạt động ra sao", "website có những chức năng gì", "trang web hoạt động ra sao", "website này dùng như thế nào"],
+    "termGroups": [["trang web", "chức năng gì"], ["motionx", "chức năng gì"], ["motionx", "tính năng gì"], ["trang web", "nghiệp vụ"], ["website này", "hoạt động"], ["trang web này", "vận hành"], ["trang web này", "hoạt động"], ["nền tảng này", "hoạt động"], ["MOTIONX", "hoạt động"], ["MOTIONX", "dùng như thế nào"], ["MOTIONX", "bắt đầu từ đâu"], ["web này", "dùng thế nào"], ["trang web này", "sử dụng thế nào"]],
+    "answer": "MOTIONX là nơi tìm, đăng bán và trao đổi xe. Nếu bạn mới sử dụng, có thể bắt đầu như sau.\n\n1. Tìm xe ở Trang chủ. Lọc theo loại xe hoặc khu vực, mở tin xem ảnh và thông số, rồi lưu yêu thích hoặc đưa xe vào So sánh xe (/compare-listings).\n2. Đăng nhập để nhắn người bán hoặc đặt lịch gặp trong Lịch xem xe (/viewings).\n3. Nếu muốn mua, gửi đề nghị ở trang chi tiết xe rồi theo dõi phản hồi, thanh toán và bàn giao trong Giao dịch (/deals). Nếu muốn đổi xe, mở Trao đổi xe (/exchanges).\n\nNếu bạn muốn bán, mở Đăng tin (/sell) để thêm ảnh, điền thông tin và gửi kiểm duyệt."
   },
   {
     "id": "staff_moderation",
     "phrases": ["cách duyệt tin", "duyệt tin ở đâu", "cách kiểm duyệt tin", "nhân viên duyệt tin"],
     "termGroups": [["admin", "duyệt tin"], ["quản trị", "duyệt tin"]],
     "answer": "Với tài khoản có quyền kiểm duyệt, mở mục Tin đăng trong khu vực quản trị, lọc Tin chờ duyệt và kiểm tra ảnh cùng nội dung. Chọn Duyệt để xuất bản hoặc yêu cầu sửa, từ chối kèm lý do. Người bán có thể xem trạng thái và ghi chú trong Tin của tôi (/my-listings)."
+  },
+  {
+    "id": "discovery",
+    "phrases": ["cách tìm tin đăng", "cách lọc tin xe", "bộ lọc xe ở đâu", "lọc xe như thế nào", "tìm xe ở trang nào", "tìm tin xe ở đâu"],
+    "termGroups": [["tìm xe", "ở đâu trên web"], ["tìm xe", "dùng bộ lọc thế nào"], ["bộ lọc", "cách dùng"]],
+    "answer": "Ở Trang chủ, chọn loại phương tiện, nhập từ khóa hoặc tỉnh/thành rồi bấm Tìm xe. Bấm một tin để xem ảnh, giá và thông số. Nếu muốn mình tìm xe giúp, bạn có thể cho biết mục đích sử dụng, ngân sách và khu vực."
+  },
+  {
+    "id": "listing_recognition",
+    "phrases": ["ai không nhận diện", "ai chưa nhận diện", "ai không đọc được ảnh", "nhận diện ảnh bị lỗi", "ai đăng tin không hoạt động", "cách dùng ai đăng tin"],
+    "termGroups": [["đăng tin", "nhận diện"], ["ảnh xe", "nhận diện không được"]],
+    "answer": "Vào Đăng tin (/sell), chọn ảnh rõ toàn xe. Nếu AI chưa nhận diện, bạn có thể thử lại với ảnh khác hoặc chọn Tiếp tục để tự nhập hãng, dòng xe và các thông tin còn thiếu. Kiểm tra ảnh và thông tin trước khi gửi kiểm duyệt."
   }
 ]
