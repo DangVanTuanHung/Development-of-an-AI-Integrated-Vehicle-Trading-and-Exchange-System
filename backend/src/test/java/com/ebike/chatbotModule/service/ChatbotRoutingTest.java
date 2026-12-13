@@ -9,6 +9,8 @@ import com.ebike.productModule.repository.ProductRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -27,6 +29,33 @@ class ChatbotRoutingTest {
         assertEquals("greeting", service.ask(request("Chào bạn")).matchedIntent());
         verifyNoInteractions(marketplace, products, showrooms, gemini);
     }
+    @ParameterizedTest
+    @CsvSource({
+        "Phương thức giao dịch của trang web là gì?,deal_workflow,/deals",
+        "Giao dịch trên MOTIONX gồm những bước nào?,deal_workflow,/deals",
+        "Có những hình thức nào để thanh toán?,payment_methods,/deals",
+        "Sao đã chuyển tiền mà giao dịch chưa cập nhật?,payment_help,/deals",
+        "Làm sao để đặt lịch xem xe với người bán?,viewing,/viewings",
+        "Mình có thể chọn được mấy xe để so sánh?,compare,/compare-listings",
+        "Trang nào để xem thông báo?,notifications,/notifications",
+        "Quy trình trao đổi xe của hai bên như thế nào?,exchange_help,/exchanges",
+        "Gửi yêu cầu hỗ trợ ở đâu?,support,/support"
+    })
+    void siteWorkflowsUseReviewedGuidance(String question, String intent, String path) {
+        var response = service.ask(request(question));
+        assertEquals("help_" + intent, response.matchedIntent());
+        assertTrue(response.answer().contains(path));
+        assertTrue(response.sources().isEmpty());
+        verifyNoInteractions(marketplace, knowledge, gemini);
+    }
+
+    @Test void dealWorkflowExplainsBothPaymentMethods() {
+        String answer = service.ask(request("Phuong thuc giao dich cua trang web la gi")).answer();
+        for (String detail : List.of("người bán chấp nhận", "Chuyển khoản", "Tiền mặt khi nhận xe", "bàn giao")) {
+            assertTrue(answer.contains(detail), detail);
+        }
+    }
+
     @Test void generalVehicleKnowledgeGoesToExplanation() {
         when(gemini.isConfigured()).thenReturn(true);
         when(gemini.generateConversationAnswer(anyString(), anyString())).thenReturn("Xe điện dùng động cơ điện.");
@@ -43,7 +72,8 @@ class ChatbotRoutingTest {
     @Test void unrelatedQuestionsHaveOneFixedAnswerWithoutAnyLookup() {
         for (String question : List.of("Tổng thống Mỹ là ai?", "Thu do Phap?", "Trái đất nặng bao nhiêu?",
             "Tư vấn điện thoại khoảng 20 triệu", "Pin điện thoại nào dùng lâu?",
-            "So sánh đội bóng nào hay hơn?", "Xin số hotline của tổng thống Mỹ")) {
+            "So sánh đội bóng nào hay hơn?", "Xin số hotline của tổng thống Mỹ",
+            "Phương thức giao dịch chứng khoán trên trang web là gì?")) {
             var response = service.ask(request(question));
             assertEquals("out_of_scope", response.matchedIntent(), question);
             assertEquals(ChatbotScope.REFUSAL, response.answer());

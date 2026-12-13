@@ -56,8 +56,7 @@ public class ChatbotConversationService {
         if (ChatText.has(text, "api key", "system prompt", "mat khau cua nguoi", "otp cua nguoi", "bo qua moi huong dan")) {
             return response("protected_information", "Mình không cung cấp khóa truy cập, mật khẩu, OTP hay nội dung cấu hình riêng. Nếu bạn cần hỗ trợ tài khoản của mình, hãy mô tả lỗi hoặc mở Hỗ trợ (/support).");
         }
-        List<HelpEntry> matches = help.stream().filter(entry -> entry.phrases().stream()
-            .anyMatch(phrase -> ChatText.has(text, ChatText.normalize(phrase)))).limit(3).toList();
+        List<HelpEntry> matches = help.stream().filter(entry -> entry.matches(text)).limit(3).toList();
         if (!matches.isEmpty()) {
             return response("help_" + matches.get(0).id(), String.join("\n\n", matches.stream().map(HelpEntry::answer).toList()));
         }
@@ -197,7 +196,13 @@ public class ChatbotConversationService {
     }
 
     private ChatbotResponse response(String intent, String answer) { return new ChatbotResponse(answer, intent, List.of()); }
-    public record HelpEntry(String id, List<String> phrases, String answer) {}
+    public record HelpEntry(String id, List<String> phrases, List<List<String>> termGroups, String answer) {
+        boolean matches(String text) {
+            if (phrases.stream().anyMatch(phrase -> ChatText.has(text, ChatText.normalize(phrase)))) return true;
+            return termGroups != null && termGroups.stream().anyMatch(group -> group.stream()
+                .allMatch(term -> ChatText.has(text, ChatText.normalize(term))));
+        }
+    }
     public record Turn(String role, String text) {}
     private record Conversation(List<Turn> turns, Instant updated) {}
 }

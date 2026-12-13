@@ -1,5 +1,11 @@
 [
   {
+    "id": "deal_workflow",
+    "phrases": ["cách giao dịch", "quy trình mua bán", "các bước mua bán", "xác nhận bàn giao xe", "theo dõi giao dịch", "giao dịch của trang web là gì", "giao dịch trên web thế nào"],
+    "termGroups": [["giao dịch", "phương thức"], ["giao dịch", "quy trình"], ["giao dịch", "hình thức"], ["giao dịch", "các bước"], ["giao dịch", "hoạt động thế nào"], ["giao dịch", "hoạt động như thế nào"], ["người bán", "chấp nhận", "đề nghị"], ["giao dịch", "những bước"]],
+    "answer": "Trên MOTIONX, người mua mở tin xe và chọn Gửi đề nghị & đặt cọc. Bước này chỉ gửi mức giá đề nghị. Khi người bán chấp nhận, hai bên theo dõi giao dịch trong Giao dịch (/deals).\n\n• Chuyển khoản: Người mua tạo mã thanh toán cọc. Người bán xác nhận đã nhận cọc. Sau khi kiểm tra xe và giấy tờ, người mua thanh toán phần còn lại. Người bán xác nhận đã nhận đủ tiền, rồi người mua xác nhận đã nhận xe.\n• Tiền mặt khi nhận xe: Người mua chọn trả toàn bộ khi nhận xe. Người bán xác nhận đã nhận tiền và bàn giao xe để hoàn tất giao dịch."
+  },
+  {
     "id": "posting",
     "phrases": ["cách đăng tin", "đăng tin thế nào", "đăng tin như thế nào", "muốn đăng tin", "hướng dẫn đăng", "đăng bán xe", "bán xe của tôi", "đăng tin ở đâu"],
     "answer": "Để đăng bán xe: đăng nhập, mở Đăng tin (/sell), thêm ảnh và thông tin phương tiện, nhập giá cùng khu vực rồi kiểm tra nội dung trước khi gửi duyệt. Bạn có thể dùng AI để hỗ trợ điền thông tin từ ảnh; cần kiểm tra lại kết quả. Theo dõi trạng thái tại Tin của tôi (/my-listings)."
@@ -21,7 +27,7 @@
   },
   {
     "id": "payment_help",
-    "phrases": ["cách thanh toán", "thanh toán thế nào", "thanh toán như thế nào", "vnpay lỗi", "lỗi thanh toán", "thanh toán thất bại", "chuyển khoản chưa cập nhật", "đã trả tiền", "đã chuyển tiền", "đã thanh toán", "cách đặt cọc", "cọc như thế nào"],
+    "phrases": ["vnpay lỗi", "lỗi thanh toán", "thanh toán thất bại", "chuyển khoản chưa cập nhật", "đã trả tiền", "đã chuyển tiền", "đã thanh toán"],
     "answer": "Vào Giao dịch (/deals) để xem đề nghị, trạng thái và các thao tác thanh toán đang được phép. Nếu đã chuyển tiền nhưng chưa cập nhật, giữ mã giao dịch và liên hệ người bán hoặc Hỗ trợ (/support) để đối soát; không thanh toán lặp lại khi chưa kiểm tra. Mình không truy cập tài khoản ngân hàng và không thể xác nhận tiền đã nhận chỉ từ lời nhắn."
   },
   {
@@ -32,7 +38,8 @@
   {
     "id": "exchange_help",
     "phrases": ["cách trao đổi xe", "trao đổi xe thế nào", "đổi xe như thế nào", "thủ tục trao đổi", "hướng dẫn đổi xe"],
-    "answer": "Tìm tin có hỗ trợ trao đổi, mở chi tiết rồi nhắn người đăng để thống nhất xe đối ứng, khoản bù nếu có, tình trạng và thời điểm kiểm tra. Thông tin cho phép trao đổi trên tin chưa phải cam kết chấp nhận xe của bạn. Mình có thể lọc tin hỗ trợ trao đổi theo ngân sách và loại xe bạn cần."
+    "termGroups": [["trao đổi xe", "quy trình"], ["trao đổi xe", "các bước"], ["đổi xe", "tiền bù"]],
+    "answer": "Mở tin hỗ trợ trao đổi, chọn Đề nghị trao đổi xe và chọn tin xe của bạn. Bạn có thể đề xuất số tiền bù, bên trả hoặc chọn không có tiền bù. Theo dõi và thương lượng tại Trao đổi xe (/exchanges). Khi thống nhất, hai bên xác nhận kiểm tra xe, tiền bù nếu có và bàn giao."
   },
   {
     "id": "avatar",
@@ -61,7 +68,43 @@
   },
   {
     "id": "support",
-    "phrases": ["liên hệ hỗ trợ", "gặp nhân viên", "gặp tư vấn viên", "tổng đài", "hotline", "số hỗ trợ"],
-    "answer": "Bạn có thể mở Hỗ trợ (/support) để xem kênh liên hệ đang công bố trên web. Mình chưa có số điện thoại hoặc giờ làm việc đã xác nhận trong dữ liệu cuộc trò chuyện này nên không tự cung cấp một số khác."
+    "phrases": ["liên hệ hỗ trợ", "gặp nhân viên", "gặp tư vấn viên", "tổng đài", "hotline", "số hỗ trợ", "gửi yêu cầu hỗ trợ", "gửi ticket", "theo dõi yêu cầu hỗ trợ"],
+    "answer": "Mở Hỗ trợ (/support), chọn loại yêu cầu, mô tả vấn đề và gửi. Lưu mã yêu cầu để tra cứu. Khi đăng nhập, bạn có thể mở Yêu cầu của tôi tại trang Hỗ trợ để theo dõi trạng thái và gửi thông tin bổ sung."
+  },
+  {
+    "id": "payment_methods",
+    "phrases": ["cách thanh toán", "thanh toán thế nào", "thanh toán như thế nào", "trả tiền mặt khi nhận xe", "cách đặt cọc", "cọc như thế nào"],
+    "termGroups": [["thanh toán", "phương thức"], ["thanh toán", "hình thức"], ["thanh toán", "chọn cách"], ["tiền mặt", "có hỗ trợ"], ["đặt cọc", "khi nào"]],
+    "answer": "Sau khi người bán chấp nhận đề nghị, mở Giao dịch (/deals). Bạn có thể chọn chuyển khoản tiền cọc rồi thanh toán phần còn lại, hoặc trả toàn bộ bằng tiền mặt khi nhận xe. Với chuyển khoản, người bán xác nhận đã nhận tiền ở từng bước. Số tiền và các thao tác khả dụng hiển thị trong giao dịch."
+  },
+  {
+    "id": "viewing",
+    "phrases": ["đặt lịch xem xe", "lịch xem xe", "hẹn xem xe", "hẹn gặp người bán"],
+    "termGroups": [["điểm gặp", "gợi ý"], ["giờ gặp", "đối phương"], ["lịch hẹn", "chốt"]],
+    "answer": "Mở tin xe, chọn Đặt lịch xem xe và theo dõi yêu cầu trong Lịch xem xe (/viewings). Hai bên gửi giờ rảnh và đề xuất nơi gặp. Khi có đủ thông tin, hệ thống có thể gợi ý giờ và điểm gặp gần mỗi bên hoặc ở giữa. Cả hai cần đồng ý cùng giờ và địa điểm để chốt lịch."
+  },
+  {
+    "id": "compare",
+    "phrases": ["cách so sánh xe", "so sánh xe thế nào", "so sánh xe như thế nào", "phân tích bằng ai", "thêm xe để so sánh", "chức năng so sánh xe"],
+    "termGroups": [["so sánh", "dùng thế nào"], ["so sánh", "cách dùng"], ["so sánh", "chọn được mấy xe"], ["so sánh", "bao nhiêu xe"]],
+    "answer": "Bấm So sánh trên các tin hoặc mở So sánh xe (/compare-listings) để chọn 2–3 xe. Bảng đối chiếu thông tin như giá, đời xe và số km đã đi. Để xem xe phù hợp với nhu cầu, nhập ngân sách, mục đích sử dụng và ưu tiên rồi bấm Phân tích bằng AI."
+  },
+  {
+    "id": "notifications",
+    "phrases": ["xem thông báo", "thông báo ở đâu", "đánh dấu đã đọc", "chuông thông báo", "kiểm tra thông báo"],
+    "termGroups": [["thông báo", "cách mở"], ["thông báo", "trang nào"]],
+    "answer": "Đăng nhập và bấm biểu tượng chuông hoặc mở Thông báo (/notifications). Bấm một thông báo để xem nội dung và đi đến tin nhắn, lịch hẹn, giao dịch hay mục liên quan. Số trên chuông cho biết số thông báo chưa đọc."
+  },
+  {
+    "id": "site_overview",
+    "phrases": ["trang web này làm gì", "trang web này dùng để làm gì", "motionx dùng để làm gì", "cách sử dụng trang web", "cách dùng trang web"],
+    "termGroups": [["trang web", "chức năng gì"], ["motionx", "chức năng gì"], ["motionx", "tính năng gì"], ["trang web", "nghiệp vụ"]],
+    "answer": "MOTIONX hỗ trợ tìm và so sánh xe, đăng tin bán xe, lưu tin yêu thích, nhắn người bán, đặt lịch xem xe, gửi đề nghị mua hoặc trao đổi xe. Bạn có thể theo dõi thanh toán và bàn giao trong Giao dịch (/deals), hoặc gửi yêu cầu ở Hỗ trợ (/support)."
+  },
+  {
+    "id": "staff_moderation",
+    "phrases": ["cách duyệt tin", "duyệt tin ở đâu", "cách kiểm duyệt tin", "nhân viên duyệt tin"],
+    "termGroups": [["admin", "duyệt tin"], ["quản trị", "duyệt tin"]],
+    "answer": "Với tài khoản có quyền kiểm duyệt, mở mục Tin đăng trong khu vực quản trị, lọc Tin chờ duyệt và kiểm tra ảnh cùng nội dung. Chọn Duyệt để xuất bản hoặc yêu cầu sửa, từ chối kèm lý do. Người bán có thể xem trạng thái và ghi chú trong Tin của tôi (/my-listings)."
   }
 ]
