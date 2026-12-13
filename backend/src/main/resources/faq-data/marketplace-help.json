@@ -63,8 +63,9 @@
   },
   {
     "id": "report",
-    "phrases": ["báo cáo tin", "tin lừa đảo", "nghi lừa đảo", "bị lừa", "thông tin sai", "báo cáo người bán"],
-    "answer": "Mở tin liên quan và dùng Báo cáo, ghi rõ lý do. Lưu lại tin nhắn, đường dẫn tin và chứng từ cần thiết rồi gửi Hỗ trợ (/support) nếu cần theo dõi. Nếu nghi giao dịch có vấn đề, hãy kiểm tra trước khi chuyển thêm tiền. Mình không thể kết luận một người lừa đảo chỉ từ thông tin chưa được xác minh."
+    "phrases": ["báo cáo tin", "tin lừa đảo", "nghi lừa đảo", "bị lừa", "thông tin sai", "báo cáo người bán", "tin giả", "tin đăng giả"],
+    "termGroups": [["báo cáo", "tin"], ["báo cáo", "xe"], ["báo cáo", "lừa đảo"], ["nghi", "xe giả"], ["tố cáo", "tin"]],
+    "answer": "Đăng nhập, mở đúng tin xe và bấm Báo cáo. Chọn lý do tương ứng với tin giả hoặc xe không tồn tại, thông tin xe không đúng, hoặc dấu hiệu lừa đảo. Ghi rõ điểm đáng ngờ và thêm liên kết bằng chứng nếu có, rồi bấm Gửi báo cáo. Bạn có thể theo dõi tại Báo cáo của tôi (/my-reports) trên web. Nếu bạn đã chuyển tiền, giữ lại tin nhắn và chứng từ để gửi kèm yêu cầu ở Hỗ trợ (/support)."
   },
   {
     "id": "support",

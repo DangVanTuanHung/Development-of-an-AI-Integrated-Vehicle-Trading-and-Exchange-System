@@ -56,6 +56,26 @@ class ChatbotRoutingTest {
         }
     }
 
+    @Test void suspiciousListingReportFromVehiclePageDoesNotLookUpOrRecommendVehicles() {
+        conversation.seed("route", List.of(new ChatbotConversationService.Turn("user", "Tìm Kia Seltos")));
+        var question = new ChatbotAskRequest("Tôi cần hỗ trợ về việc tôi muốn báo cáo về tin nghi xe giả",
+            null, "route", "vehicle-detail", "listing-id", null, null);
+        var answer = service.ask(question);
+        assertEquals("help_report", answer.matchedIntent());
+        assertTrue(answer.answer().contains("Gửi báo cáo"));
+        assertTrue(answer.answer().contains("/my-reports"));
+        assertTrue(answer.recommendations().isEmpty());
+        verifyNoInteractions(marketplace, knowledge, gemini);
+    }
+
+    @Test void shortBudgetRefinementReachesListingAdvisorWithVehicleContext() {
+        conversation.seed("route", List.of(new ChatbotConversationService.Turn("user", "Tư vấn xe máy đi làm")));
+        var question = request("Ngân sách dưới 25 triệu");
+        var facts = new ChatbotResponse("Gợi ý trong ngân sách", "marketplace_commute_recommendation", List.of());
+        when(marketplace.answer(question)).thenReturn(facts);
+        assertSame(facts, service.ask(question));
+    }
+
     @Test void generalVehicleKnowledgeGoesToExplanation() {
         when(gemini.isConfigured()).thenReturn(true);
         when(gemini.generateConversationAnswer(anyString(), anyString())).thenReturn("Xe điện dùng động cơ điện.");

@@ -265,6 +265,47 @@ class MarketplaceChatAdvisorTest {
         assertEquals(List.of(1L), answer.recommendations().stream().map(r -> r.id()).toList());
     }
 
+    @Test void formAppliesFuelAndPriorityButNewDirectAdviceDoesNotReuseItsFilters() {
+        var scooter = withTransmission(listing(7, "Honda Vision", 24_500_000, 7, "Hà Nội", null), "CVT");
+        var manual = withTransmission(listing(8, "Honda Wave", 17_000_000, 7, "Hải Phòng", null), "MANUAL");
+        when(listings.categories()).thenReturn(List.of(Map.of("id", 3L, "name", "Xe máy"), Map.of("id", 7L, "name", "Xe máy")));
+        when(listings.publicListings()).thenReturn(List.of(bike20, manual, scooter));
+        var form = ask("Đổi nhu cầu. Tư vấn mua xe theo biểu mẫu; Loại xe: Xe máy; Ngân sách: từ 20 đến 30 triệu; "
+            + "Mục đích: Đi làm hằng ngày; Khu vực: Hà Nội; Di chuyển 30 km mỗi ngày; "
+            + "Ưu tiên: Gọn nhẹ, dễ di chuyển; Mong muốn bổ sung: xe xăng");
+        assertEquals(List.of(7L), form.recommendations().stream().map(r -> r.id()).toList());
+        assertTrue(form.answer().contains("Theo biểu mẫu"));
+        assertTrue(form.answer().contains("chạy xăng"));
+        assertTrue(form.answer().contains("ưu tiên dễ điều khiển"));
+        assertTrue(form.answer().contains("30 km/ngày"));
+
+        var direct = ask("Tôi muốn tư vấn xe đi làm giá rẻ hợp lý");
+        assertEquals(List.of(8L, 1L, 7L), direct.recommendations().stream().map(r -> r.id()).toList());
+        assertFalse(direct.answer().contains("từ 20.000.000 VND"));
+        assertFalse(direct.answer().contains("quãng đường khoảng 30 km/ngày"));
+        assertTrue(direct.answer().contains("chi tối đa bao nhiêu"));
+
+        var refinement = ask("Ngân sách dưới 19 triệu");
+        assertEquals(List.of(8L), refinement.recommendations().stream().map(r -> r.id()).toList());
+        assertEquals(8L, ask("Xe đầu tiên giá bao nhiêu?").recommendations().get(0).id());
+    }
+
+    @Test void selectedFormPriorityChangesOrderUsingKnownVehicleData() {
+        var automatic = withTransmission(listing(7, "Honda Vision", 24_500_000, 7, "Hà Nội", null), "CVT");
+        var manual = withTransmission(listing(8, "Honda Wave", 17_000_000, 7, "Hà Nội", null), "MANUAL");
+        when(listings.categories()).thenReturn(List.of(Map.of("id", 7L, "name", "Xe máy")));
+        when(listings.publicListings()).thenReturn(List.of(manual, automatic));
+        String form = "Đổi nhu cầu. Tư vấn mua xe theo biểu mẫu; Loại xe: Xe máy; Ngân sách: tối đa 30 triệu; Ưu tiên: ";
+        assertEquals(List.of(7L, 8L), ask(form + "Gọn nhẹ, dễ di chuyển").recommendations().stream().map(r -> r.id()).toList());
+        assertEquals(List.of(8L, 7L), ask(form + "Phù hợp ngân sách").recommendations().stream().map(r -> r.id()).toList());
+    }
+
+    @Test void generalRequestOnVehiclePageDoesNotEchoTheOpenListing() {
+        var answer = advisor.answer(onPage("Tôi muốn được hỗ trợ về xe", car700));
+        assertEquals("marketplace_clarify", answer.matchedIntent());
+        assertTrue(answer.recommendations().isEmpty());
+    }
+
     @Test void surveyConventionalBicycleDoesNotSilentlyIncludeElectricBicycle() {
         var bicycle = listing(8, "Xe đạp Giant Escape", 5_000_000, 8, "Hà Nội", null);
         var electricBicycle = listing(9, "Xe đạp điện Giant", 6_000_000, 9, "Hà Nội", 50);

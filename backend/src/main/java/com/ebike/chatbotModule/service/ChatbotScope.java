@@ -31,7 +31,7 @@ final class ChatbotScope {
         "^(?:cho (?:toi|minh|em) (?:xem|biet) )?(?:gia bao nhieu|bao nhieu tien|bao nhieu|con khong|o dau"
         + "|di duoc bao xa|hinh anh|anh them|thong so|chi tiet|vi sao|tai sao|ly do|pin con tot khong|sac mat bao lau"
         + "|(?:co )?(?:mau nao )?(?:re hon|gia thap hon)(?: khong)?"
-        + "|(?:duoi|toi da|tam|khoang) [0-9][0-9.,]* (?:trieu|ty|tr|vnd|dong)"
+        + "|(?:ngan sach )?(?:(?:duoi|toi da|khong qua|tam|khoang) )?[0-9][0-9.,]* ?(?:trieu|ty|tr|vnd|dong)"
         + "|(?:mau|chiec|tin|cai) (?:thu )?(?:dau tien|dau|nhat|mot|hai|ba|[1-9]))[?!. ]*$"
     );
 
@@ -42,7 +42,11 @@ final class ChatbotScope {
     }
 
     static boolean hasTopic(String text) {
-        return VEHICLE.matcher(text).find() || WEBSITE.matcher(text).find() || ADVICE.matcher(text).find();
+        return hasVehicleTopic(text) || WEBSITE.matcher(text).find();
+    }
+
+    static boolean hasVehicleTopic(String text) {
+        return VEHICLE.matcher(text).find() || ADVICE.matcher(text).find();
     }
 
     static boolean isListingFollowUp(String text) {
