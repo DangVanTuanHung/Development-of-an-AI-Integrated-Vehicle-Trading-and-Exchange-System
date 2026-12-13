@@ -33,6 +33,16 @@ class ChatbotRoutingTest {
     @CsvSource({
         "Phương thức giao dịch của trang web là gì?,deal_workflow,/deals",
         "Website hoạt động như thế nào,site_overview,/viewings",
+        "Tôi là người mới bạn hướng dẫn tôi sử dụng trang web với,site_overview,/sell",
+        "Mình mới dùng app này muốn biết bắt đầu từ đâu,site_overview,/viewings",
+        "Người bán không trả lời tin nhắn tôi thì làm như thế nào,seller_no_reply,/messages",
+        "Toi nhan tin ma chu xe chua hoi am,seller_no_reply,/messages",
+        "Tôi có gửi lời nhắn rồi mà không thấy phản hồi,seller_no_reply,/messages",
+        "Tin nhắn của tôi gửi không được,message_delivery,/messages",
+        "Đến ngày hẹn mà không đi được thì muốn đổi lịch hẹn,viewing_change,/viewings",
+        "Đề nghị giá tôi gửi đã lâu mà người bán chưa chấp nhận,deal_waiting,/deals",
+        "Hướng dẫn mình báo cáo tin giả trên trang web,report,/my-reports",
+        "Xe trên MOTIONX có bảo hành không?,seller_warranty,/support",
         "Trang web này vận hành ra sao?,site_overview,/deals",
         "MOTIONX dùng như thế nào?,site_overview,/sell",
         "Toi can biet website hoat dong ra sao,site_overview,/deals",
@@ -96,9 +106,27 @@ class ChatbotRoutingTest {
     @Test void generalVehicleKnowledgeGoesToExplanation() {
         when(gemini.isConfigured()).thenReturn(true);
         when(gemini.generateConversationAnswer(anyString(), anyString())).thenReturn("Xe điện dùng động cơ điện.");
-        assertEquals("general_ai", service.ask(request("Xe điện là gì?")).matchedIntent());
+        assertEquals("general_ai", service.ask(request("Phanh ABS hoạt động theo nguyên lý gì?")).matchedIntent());
         verifyNoInteractions(marketplace);
     }
+    @Test void unusualWebsiteIssueAsksForDetailsWithoutRetrievingSalesDocuments() {
+        var answer = service.ask(request("Mục giao dịch báo lỗi em phải xử lý sao?"));
+        assertEquals("help_choose_topic", answer.matchedIntent());
+        assertTrue(answer.answer().contains("/support"));
+        assertTrue(answer.sources().isEmpty());
+        verifyNoInteractions(marketplace, knowledge, gemini);
+    }
+
+    @Test void noModelDoesNotTurnAPdfExcerptIntoAnAnswer() {
+        var doc = new PdfKnowledgeBaseService.KnowledgeSnippet("Bảo hành showroom", 2, "Đoạn nội dung bảo hành tham khảo.");
+        when(knowledge.findRelevantContext(anyString())).thenReturn(
+            new PdfKnowledgeBaseService.PdfKnowledgeContext("Bảo hành", List.of(doc)));
+        var answer = service.ask(request("Phanh ABS hoạt động theo nguyên lý gì?"));
+        assertEquals("general_unavailable", answer.matchedIntent());
+        assertFalse(answer.answer().contains(doc.excerpt()));
+        assertTrue(answer.sources().isEmpty());
+    }
+
     @Test void liveListingFactsAreNotRewrittenByAi() {
         var request = request("Xe này giá bao nhiêu?");
         var fact = new ChatbotResponse("Giá chào bán 30.000.000 VND", "marketplace_detail", List.of());

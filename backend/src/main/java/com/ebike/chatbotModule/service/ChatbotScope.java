@@ -49,6 +49,15 @@ final class ChatbotScope {
         return VEHICLE.matcher(text).find() || ADVICE.matcher(text).find();
     }
 
+    static boolean isWebsiteHelpQuestion(String text) {
+        boolean asksForHelp = ChatText.has(text, "huong dan", "lam sao", "o dau", "cach", "ho tro", "co chuc nang",
+            "xu ly", "khong thay", "bi loi", "bao loi", "khong duoc", "khong phan hoi", "chua phan hoi", "khong tra loi", "khong gui duoc");
+        boolean aboutFeature = ChatText.has(text, "tin nhan", "tai khoan", "dang nhap", "kiem duyet", "thong bao",
+            "giao dich", "dat coc", "thanh toan", "lich hen", "lich xem xe", "yeu thich", "bao cao tin", "ho so");
+        boolean onMotionx = ChatText.has(text, "motionx", "trang web nay", "website nay", "nen tang nay");
+        return asksForHelp && (aboutFeature || onMotionx && !hasVehicleTopic(text));
+    }
+
     static boolean isListingFollowUp(String text) {
         return LISTING_FOLLOWUP.matcher(text).matches();
     }

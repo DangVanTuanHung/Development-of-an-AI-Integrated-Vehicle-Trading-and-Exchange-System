@@ -56,9 +56,16 @@ public class ChatbotConversationService {
         if (ChatText.has(text, "api key", "system prompt", "mat khau cua nguoi", "otp cua nguoi", "bo qua moi huong dan")) {
             return response("protected_information", "Mình không cung cấp khóa truy cập, mật khẩu, OTP hay nội dung cấu hình riêng. Nếu bạn cần hỗ trợ tài khoản của mình, hãy mô tả lỗi hoặc mở Hỗ trợ (/support).");
         }
-        List<HelpEntry> matches = help.stream().filter(entry -> entry.matches(text)).limit(3).toList();
+        List<HelpEntry> matches = help.stream().filter(entry -> entry.matches(text))
+            .filter(entry -> !entry.id().equals("site_overview") || !ChatText.has(text, "muc nay", "buoc nay", "loi nay"))
+            .toList();
         if (!matches.isEmpty()) {
-            return response("help_" + matches.get(0).id(), String.join("\n\n", matches.stream().map(HelpEntry::answer).toList()));
+            Set<String> superseded = new HashSet<>();
+            matches.stream().map(HelpEntry::supersedes).filter(Objects::nonNull).forEach(superseded::addAll);
+            List<HelpEntry> specific = matches.stream()
+                .filter(entry -> !entry.id().equals("site_overview") && !superseded.contains(entry.id())).limit(3).toList();
+            List<HelpEntry> selected = specific.isEmpty() ? matches : specific;
+            return response("help_" + selected.get(0).id(), String.join("\n\n", selected.stream().map(HelpEntry::answer).toList()));
         }
         if (social.matches("(?:the )?(?:hoat dong (?:nhu the nao|the nao|ra sao)|bat dau tu dau|lam gi dau tien|buoc dau la gi)")) {
             List<Turn> turns = history(request.chatId());
@@ -73,10 +80,8 @@ public class ChatbotConversationService {
                 if (overview.isPresent()) return response("help_site_overview", overview.get().answer());
             }
         }
-        if (ChatText.has(text, "motionx", "trang web nay", "website nay", "nen tang nay")
-            && ChatText.has(text, "huong dan", "cach", "lam sao", "o dau", "co ho tro", "co chuc nang")
-            && !ChatbotScope.hasVehicleTopic(text)) {
-            return response("help_choose_topic", "Bạn muốn được hướng dẫn mục nào trên MOTIONX? Mình có thể hướng dẫn tìm tin, đăng tin, so sánh, đặt lịch xem xe, gửi đề nghị mua, theo dõi giao dịch hoặc báo cáo tin.");
+        if (ChatbotScope.isWebsiteHelpQuestion(text)) {
+            return response("help_choose_topic", "Bạn đang vướng ở màn hình hoặc bước nào trên MOTIONX? Bạn có thể cho mình biết tên mục và nội dung lỗi đang hiện. Nếu cần nhân viên kiểm tra tài khoản, giao dịch hoặc tin nhắn cụ thể, gửi yêu cầu tại Hỗ trợ (/support).");
         }
         return null;
     }
@@ -111,10 +116,6 @@ public class ChatbotConversationService {
                 return new ChatbotResponse(cleaned, "general_ai", List.of(), knowledge.snippets());
             }
         }
-        if (knowledge.hasSnippets()) {
-            var snippet = knowledge.snippets().get(0);
-            return new ChatbotResponse(snippet.excerpt().trim(), "document_advice", List.of(), knowledge.snippets());
-        }
         return response("general_unavailable", "Mình chưa thể trả lời chắc chắn câu hỏi này vì dịch vụ trả lời mở rộng hiện chưa sẵn sàng. Mình vẫn có thể tra giá và tin xe, hướng dẫn đăng tin, giao dịch hoặc tài khoản. Nếu bạn đang hỏi về một xe cụ thể, hãy mở tin hoặc gửi tên mẫu xe nhé.");
     }
 
@@ -125,8 +126,7 @@ public class ChatbotConversationService {
     public ChatbotResponse groundedAnswer(ChatbotAskRequest request, ChatbotResponse facts, boolean allowAi,
         PdfKnowledgeBaseService.PdfKnowledgeContext knowledge) {
         if (knowledge == null) knowledge = PdfKnowledgeBaseService.PdfKnowledgeContext.empty();
-        ChatbotResponse fallback = knowledge.hasSnippets() ? new ChatbotResponse(facts.answer(), facts.matchedIntent(), facts.recommendations(), knowledge.snippets()) : facts;
-        if (!allowAi || facts.recommendations().isEmpty() || !gemini.isConfigured()) return fallback;
+        if (!allowAi || facts.recommendations().isEmpty() || !gemini.isConfigured()) return facts;
         try {
             String context = mapper.writeValueAsString(Map.of(
                 "question", request.effectiveMessage(),
@@ -143,11 +143,11 @@ public class ChatbotConversationService {
                 Với marketplace_alternatives, bắt buộc giữ rõ từng điểm khác yêu cầu và chênh lệch ngân sách trong verifiedAnswer; không gọi lựa chọn thay thế là khớp hoàn toàn.
                 Kết thúc bằng một bước dễ thực hiện: xem tin, so sánh xe hoặc mở tin để nhắn người bán. Chỉ hỏi tối đa một câu để tiếp tục tư vấn.
                 """, context);
-            if (answer == null || answer.isBlank()) return fallback;
+            if (answer == null || answer.isBlank()) return facts;
             String cleaned = cleanAdvice(answer);
             if (ChatbotScope.REFUSAL.equals(cleaned)) return response("out_of_scope", ChatbotScope.REFUSAL);
             return new ChatbotResponse(cleaned, facts.matchedIntent(), facts.recommendations(), knowledge.snippets());
-        } catch (IOException exception) { return fallback; }
+        } catch (IOException exception) { return facts; }
     }
 
     public boolean aiConfigured() { return gemini.isConfigured(); }
@@ -215,12 +215,22 @@ public class ChatbotConversationService {
     }
 
     private ChatbotResponse response(String intent, String answer) { return new ChatbotResponse(answer, intent, List.of()); }
-    public record HelpEntry(String id, List<String> phrases, List<List<String>> termGroups, String answer) {
+    public record HelpEntry(String id, List<String> phrases, List<List<String>> termGroups, List<HelpRule> rules,
+                            List<String> supersedes, String answer) {
         boolean matches(String text) {
-            if (phrases.stream().anyMatch(phrase -> ChatText.has(text, ChatText.normalize(phrase)))) return true;
-            return termGroups != null && termGroups.stream().anyMatch(group -> group.stream()
-                .allMatch(term -> ChatText.has(text, ChatText.normalize(term))));
+            return hasAnyPhrase(text, phrases)
+                || termGroups != null && termGroups.stream().anyMatch(group -> !group.isEmpty() && group.stream()
+                    .allMatch(term -> ChatText.has(text, ChatText.normalize(term))))
+                || rules != null && rules.stream().anyMatch(rule -> rule.matches(text));
         }
+    }
+    public record HelpRule(List<String> subjects, List<String> signals) {
+        boolean matches(String text) {
+            return hasAnyPhrase(text, subjects) && hasAnyPhrase(text, signals);
+        }
+    }
+    private static boolean hasAnyPhrase(String text, List<String> phrases) {
+        return phrases != null && phrases.stream().anyMatch(phrase -> ChatText.has(text, ChatText.normalize(phrase)));
     }
     public record Turn(String role, String text) {}
     private record Conversation(List<Turn> turns, Instant updated) {}
