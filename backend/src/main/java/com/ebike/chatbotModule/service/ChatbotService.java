@@ -92,8 +92,12 @@ public class ChatbotService {
     }
 
     private ChatbotResponse routeConversation(ChatbotAskRequest request, boolean allowAi) {
+        String text = ChatText.normalize(request.effectiveMessage());
+        if (ChatbotScope.clearlyUnrelated(text)) return outOfScope();
         ChatbotResponse known = conversationService.knownAnswer(request);
         if (known != null) return known;
+        if (!ChatbotScope.hasTopic(text) && !(ChatbotScope.isListingFollowUp(text)
+            && conversationService.hasVehicleContext(request))) return outOfScope();
         if (conversationService.isGeneralKnowledgeQuestion(request)) {
             return conversationService.generalAnswer(request, allowAi, pdfKnowledgeBaseService.findRelevantContext(request.effectiveMessage()));
         }
@@ -111,6 +115,10 @@ public class ChatbotService {
             return new ChatbotResponse("Mình chưa truy cập được dữ liệu tin đăng lúc này nên chưa thể xác nhận giá hoặc tình trạng xe. Bạn thử tải lại tin sau ít phút nhé.", "listing_data_unavailable", List.of());
         }
         return conversationService.generalAnswer(request, allowAi, pdfKnowledgeBaseService.findRelevantContext(request.effectiveMessage()));
+    }
+
+    private ChatbotResponse outOfScope() {
+        return new ChatbotResponse(ChatbotScope.REFUSAL, "out_of_scope", List.of());
     }
 
     public ChatbotDebugResponse debug(ChatbotAskRequest request) {

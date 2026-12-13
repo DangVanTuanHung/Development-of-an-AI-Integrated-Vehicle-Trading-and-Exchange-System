@@ -50,10 +50,16 @@ class ChatbotConversationServiceTest {
         assertTrue(answer.answer().contains("chưa có thời gian duyệt cam kết"));
     }
 
-    @Test void generalQuestionAcceptsShortCorrectAnswer() {
+    @Test void scopeRefusalFromModelDoesNotAttachReferences() {
         when(gemini.isConfigured()).thenReturn(true);
-        when(gemini.generateConversationAnswer(anyString(), anyString())).thenReturn("Paris.");
-        assertEquals("Paris.", service.generalAnswer(request("Thủ đô nước Pháp là gì?"), true).answer());
+        when(gemini.generateConversationAnswer(contains(ChatbotScope.REFUSAL), anyString()))
+            .thenReturn(ChatbotScope.REFUSAL);
+        var doc = new PdfKnowledgeBaseService.KnowledgeSnippet("Hướng dẫn", 1, "Thông tin xe");
+        var result = service.generalAnswer(request("Câu hỏi có ngữ cảnh không rõ"), true,
+            new PdfKnowledgeBaseService.PdfKnowledgeContext("Thông tin xe", List.of(doc)));
+        assertEquals("out_of_scope", result.matchedIntent());
+        assertEquals(ChatbotScope.REFUSAL, result.answer());
+        assertTrue(result.sources().isEmpty());
     }
 
     @Test void documentPreambleIsRemovedFromAdviceButContentRemains() {
